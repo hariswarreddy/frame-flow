@@ -1,0 +1,343 @@
+import SwiftUI
+
+struct PlaybackHUD: View {
+    private enum Focus: Hashable {
+        case previous, rewind, play, forward, next, stop, mute, volume, rate, audio, subtitles, fullscreen
+    }
+
+    let playback: PlaybackModel
+    let library: LibraryModel
+    let chrome: PlayerChrome
+    let window: PlayerWindow
+    let compact: Bool
+
+    @FocusState private var focus: Focus?
+    @State private var volumePreview: Double?
+
+    private var transport: PlayerTransport { playback.transport }
+
+    var body: some View {
+        VStack(spacing: 7) {
+            PlaybackTimelineBar(playback: playback, chrome: chrome)
+
+            let layout = compact ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                transportButtons
+                if !compact { Spacer(minLength: 6) }
+                options
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 8)
+        .background(FrameflowTheme.surface.opacity(0.97), in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border) }
+        .onHover { chrome.set(.hover, active: $0) }
+        .onChange(of: focus) { _, value in chrome.set(.focus, active: value != nil) }
+        .onDisappear {
+            chrome.set(.hover, active: false)
+            chrome.set(.focus, active: false)
+            chrome.set(.volume, active: false)
+            chrome.popover = nil
+        }
+    }
+
+    private var transportButtons: some View {
+        HStack(spacing: 4) {
+            let previous = library.neighbor(of: playback.item, offset: -1)
+            let next = library.neighbor(of: playback.item, offset: 1)
+            icon("Previous Media", "backward.end.fill", focus: .previous, id: "previous") {
+                if let previous { playback.play(previous) }
+            }
+            .disabled(previous == nil)
+
+            icon("Back 10 Seconds", "gobackward.10", focus: .rewind, id: "seek-back") { playback.seek(by: -10) }
+                .disabled(!transport.active)
+
+            let play = switch transport.status {
+            case .playing: ("Pause", "pause.fill")
+            case .ended, .stopped: ("Replay", "arrow.counterclockwise")
+            case .failed: ("Retry Playback", "arrow.counterclockwise")
+            default: ("Play", "play.fill")
+            }
+
+            icon(play.0, play.1, focus: .play, id: "play-pause", primary: true, action: playback.togglePlayback)
+                .disabled(transport.status == .loading || transport.status == .idle)
+
+            icon("Forward 10 Seconds", "goforward.10", focus: .forward, id: "seek-forward") { playback.seek(by: 10) }
+                .disabled(!transport.active)
+
+            icon("Next Media", "forward.end.fill", focus: .next, id: "next") {
+                if let next { playback.play(next) }
+            }
+            .disabled(next == nil)
+
+            icon("Stop", "stop.fill", focus: .stop, id: "stop", action: playback.engine.stop)
+                .disabled(!transport.active && transport.status != .loading)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var options: some View {
+        HStack(spacing: 6) {
+            icon(transport.muted ? "Unmute" : "Mute", transport.muted ? "speaker.slash" : "speaker.wave.2",
+                 focus: .mute, id: "mute", action: playback.toggleMute)
+            volume
+
+            Divider().frame(height: 16).padding(.horizontal, 1)
+
+            Button { chrome.popover = .rate } label: {
+                Text(rateLabel(transport.speed))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(FrameflowTheme.accent)
+                    .frame(minWidth: 40, minHeight: 29)
+                    .background(FrameflowTheme.accent.opacity(0.10), in: .rect(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .focused($focus, equals: .rate)
+            .help("Playback Speed")
+            .accessibilityLabel("Playback Speed")
+            .accessibilityValue(rateLabel(transport.speed))
+            .accessibilityIdentifier("rate")
+            .popover(isPresented: showing(.rate), arrowEdge: .bottom) {
+                RatePopover(playback: playback)
+                    .onExitCommand { chrome.popover = nil }
+            }
+
+            track(.audio, title: "Audio Tracks", symbol: "waveform", popover: .audio, focus: .audio)
+            track(.subtitle, title: "Subtitles", symbol: "captions.bubble", popover: .subtitles, focus: .subtitles)
+            icon(chrome.fullscreen ? "Exit Fullscreen" : "Enter Fullscreen",
+                 chrome.fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                 focus: .fullscreen, id: "fullscreen", action: window.toggleFullscreen)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var volume: some View {
+        Slider(value: Binding(
+            get: { volumePreview ?? transport.volume },
+            set: { value in
+                if volumePreview != nil { volumePreview = value }
+                playback.engine.setVolume(value)
+            }
+        ), in: 0...100, onEditingChanged: { editing in
+            volumePreview = editing ? transport.volume : nil
+            chrome.set(.volume, active: editing)
+        }) { Text("Volume") }
+            .labelsHidden()
+            .controlSize(.small)
+            .tint(FrameflowTheme.accent)
+            .focused($focus, equals: .volume)
+            .frame(width: 58)
+            .help("Volume")
+            .accessibilityIdentifier("volume")
+    }
+
+    private func track(
+        _ kind: PlaybackTrack.Kind, title: String, symbol: String, popover: PlayerChrome.Popover, focus: Focus
+    ) -> some View {
+        let tracks = transport.tracks.filter { $0.kind == kind }
+        let selected = kind == .audio ? transport.audioTrack : transport.subtitleTrack
+        return icon(title, symbol, focus: focus, id: popover.rawValue) { chrome.popover = popover }
+            .disabled(!transport.active || tracks.isEmpty)
+            .popover(isPresented: showing(popover), arrowEdge: .bottom) {
+                TrackPopover(title: title, tracks: tracks, selected: selected) { id in
+                    playback.engine.selectTrack(id, kind: kind)
+                    chrome.popover = nil
+                }
+                .onExitCommand { chrome.popover = nil }
+            }
+    }
+
+    private func showing(_ value: PlayerChrome.Popover) -> Binding<Bool> {
+        Binding(
+            get: { chrome.popover == value },
+            set: { open in
+                if open { chrome.popover = value }
+                else if chrome.popover == value { chrome.popover = nil }
+            }
+        )
+    }
+
+    private func icon(
+        _ title: String, _ symbol: String, focus target: Focus, id: String,
+        primary: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            chrome.reveal()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: primary ? 14 : 12, weight: .semibold))
+                .foregroundStyle(primary ? .black : .white)
+                .frame(width: primary ? 36 : 29, height: 29)
+                .background(primary ? FrameflowTheme.accent : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($focus, equals: target)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
+private struct PlaybackTimelineBar: View {
+    let playback: PlaybackModel
+    let chrome: PlayerChrome
+    @State private var scrubPosition: Double?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let timeline = playback.timeline
+        let duration = timeline.duration ?? 0
+        let position = scrubPosition ?? timeline.position
+
+        HStack(spacing: 9) {
+            Text(timestamp(position))
+                .frame(minWidth: 31, alignment: .leading)
+            Slider(value: Binding(
+                get: { min(position, max(duration, 0.01)) },
+                set: { value in
+                    if scrubPosition == nil { playback.engine.seek(to: value) }
+                    else { scrubPosition = value }
+                }
+            ), in: 0...max(duration, 0.01), onEditingChanged: { editing in
+                if editing {
+                    scrubPosition = timeline.position
+                } else if let scrubPosition {
+                    playback.engine.seek(to: scrubPosition)
+                    self.scrubPosition = nil
+                }
+                chrome.set(.timeline, active: editing)
+            }) { Text("Playback Position") }
+                .labelsHidden()
+                .controlSize(.small)
+                .tint(FrameflowTheme.accent)
+                .disabled(!playback.transport.active || duration <= 0)
+                .focused($focused)
+                .accessibilityIdentifier("timeline")
+                .accessibilityValue(timestamp(position))
+
+            Text(timeline.duration.map(timestamp) ?? "–:––")
+                .frame(minWidth: 31, alignment: .trailing)
+                .foregroundStyle(.secondary)
+        }
+        .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .onChange(of: focused) { _, value in chrome.set(.timelineFocus, active: value) }
+        .onChange(of: playback.item?.id) {
+            scrubPosition = nil
+            chrome.set(.timeline, active: false)
+        }
+        .onDisappear {
+            chrome.set(.timeline, active: false)
+            chrome.set(.timelineFocus, active: false)
+        }
+    }
+
+    private func timestamp(_ seconds: Double) -> String {
+        Duration.seconds(max(0, seconds.rounded(.down))).formatted(
+            .time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond)
+        )
+    }
+}
+
+private struct RatePopover: View {
+    let playback: PlaybackModel
+    private let presets = [0.5, 0.75, 1, 1.25, 1.5, 2.0]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text("Playback Speed").font(.headline)
+                Spacer()
+                Text(rateLabel(playback.transport.speed))
+                    .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(FrameflowTheme.accent)
+                    .accessibilityIdentifier("rate-current")
+            }
+
+            Slider(value: Binding(
+                get: { playback.transport.speed }, set: playback.setRate
+            ), in: 0.25...4, step: 0.05) {
+                Text("Fine Playback Speed")
+            }
+            .labelsHidden()
+            .tint(FrameflowTheme.accent)
+            .accessibilityIdentifier("fine-rate")
+
+            HStack {
+                Text("0.25×")
+                Spacer()
+                Text("4×")
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+
+            HStack(spacing: 4) {
+                ForEach(presets, id: \.self) { rate in
+                    Button(rateLabel(rate)) { playback.setRate(rate) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(abs(rate - playback.transport.speed) < 0.001 ? FrameflowTheme.accent : nil)
+                        .accessibilityIdentifier("preset-\(rate)")
+                }
+            }
+
+            Divider()
+            HStack {
+                Label("Pitch preserved", systemImage: "waveform")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset to 1×") { playback.setRate(1) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(FrameflowTheme.accent)
+                    .accessibilityIdentifier("rate-reset")
+            }
+        }
+        .padding(16)
+        .frame(width: 315)
+    }
+}
+
+private struct TrackPopover: View {
+    let title: String
+    let tracks: [PlaybackTrack]
+    let selected: Int64?
+    let choose: (Int64?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            ScrollView {
+                VStack(spacing: 1) {
+                    row("Off", id: nil)
+                    ForEach(tracks) { row($0.title, id: $0.id) }
+                }
+            }
+            .frame(height: CGFloat(min(tracks.count + 1, 7) * 30))
+        }
+        .padding(12)
+        .frame(width: 218)
+    }
+
+    private func row(_ label: String, id: Int64?) -> some View {
+        Button { choose(id) } label: {
+            HStack {
+                Text(label).lineLimit(1)
+                Spacer()
+                if selected == id { Image(systemName: "checkmark").foregroundStyle(FrameflowTheme.accent) }
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 29)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected == id ? .isSelected : [])
+    }
+}
+
+private func rateLabel(_ rate: Double) -> String {
+    "\(rate.formatted(.number.precision(.fractionLength(0...2))))×"
+}

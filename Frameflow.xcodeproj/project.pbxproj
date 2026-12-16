@@ -4,6 +4,27 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+		F10000000000000000000186 /* FrameflowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameflowUITests.swift; sourceTree = "<group>"; };
+		F10000000000000000000187 /* FrameflowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000186 /* FrameflowUITests.swift */; };
+		F10000000000000000000188 /* FrameflowUITests */ = {isa = PBXGroup; children = (F10000000000000000000186 /* FrameflowUITests.swift */, ); path = FrameflowUITests; sourceTree = "<group>"; };
+		F10000000000000000000189 /* FrameflowUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FrameflowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1000000000000000000018A /* UI Test Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F10000000000000000000187 /* FrameflowUITests.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		F1000000000000000000018B /* Generate Interface Fixtures */ = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/scripts/make-interface-fixtures.sh"); outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/InterfaceFixtures/After Dusk.mp4", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/InterfaceFixtures/Golden Hour.mp3"); name = "Generate Interface Fixtures"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "/bin/sh \"$SRCROOT/scripts/make-interface-fixtures.sh\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/InterfaceFixtures\""; };
+		F1000000000000000000018C /* FrameflowUITests */ = {isa = PBXNativeTarget; buildConfigurationList = F1000000000000000000018D /* FrameflowUITests configurations */; buildPhases = (F1000000000000000000018A /* UI Test Sources */, F1000000000000000000018B /* Generate Interface Fixtures */, ); dependencies = (F10000000000000000000190 /* Frameflow app dependency */, ); name = FrameflowUITests; productName = FrameflowUITests; productReference = F10000000000000000000189 /* FrameflowUITests.xctest */; productType = "com.apple.product-type.bundle.ui-testing"; };
+		F1000000000000000000018D /* FrameflowUITests configurations */ = {isa = XCConfigurationList; buildConfigurations = (F1000000000000000000018E /* Debug */, F1000000000000000000018F /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F1000000000000000000018E /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = Frameflow; }; name = Debug; };
+		F1000000000000000000018F /* Release */ = {isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = Frameflow; }; name = Release; };
+		F10000000000000000000190 /* Frameflow app dependency */ = {isa = PBXTargetDependency; target = F1000000000000000000000A /* Frameflow */; targetProxy = F10000000000000000000033 /* Frameflow proxy */; };
+		F1000000000000000000016C /* PlayerExperienceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerExperienceTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000180 /* PlayerExperienceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000016C /* PlayerExperienceTests.swift */; };
+		F1000000000000000000016B /* PlaybackHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackHUD.swift; sourceTree = "<group>"; };
+		F1000000000000000000017F /* PlaybackHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000016B /* PlaybackHUD.swift */; };
+		F1000000000000000000016A /* PlayerChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerChrome.swift; sourceTree = "<group>"; };
+		F1000000000000000000017E /* PlayerChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000016A /* PlayerChrome.swift */; };
+		F10000000000000000000169 /* MediaPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPresentation.swift; sourceTree = "<group>"; };
+		F1000000000000000000017D /* MediaPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000169 /* MediaPresentation.swift */; };
+		F10000000000000000000168 /* PlayerWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWindow.swift; sourceTree = "<group>"; };
+		F1000000000000000000017C /* PlayerWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000168 /* PlayerWindow.swift */; };
 		F10000000000000000000133 /* PlaybackIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackIntegrationTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000147 /* PlaybackIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000133 /* PlaybackIntegrationTests.swift */; };
 		F10000000000000000000134 /* Generate Playback Fixtures */ = {
@@ -14,6 +35,7 @@
 			name = "Generate Playback Fixtures";
 			outputPaths = (
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/PlaybackFixtures/Video.mp4",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/PlaybackFixtures/Extended.mp4",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/PlaybackFixtures/Tracks.mkv",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/PlaybackFixtures/Audio.wav",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/PlaybackFixtures/Invalid.mp4",
@@ -64,6 +86,7 @@
 		F10000000000000000000016 /* Frameflow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Frameflow.entitlements; sourceTree = "<group>"; };
 		F1000000000000000000001E /* App */ = {isa = PBXGroup; children = (
 				F10000000000000000000064 /* FrameflowApp.swift */,
+				F10000000000000000000168 /* PlayerWindow.swift */,
 			); name = App; path = "App"; sourceTree = "<group>"; };
 		F1000000000000000000001F /* Design */ = {isa = PBXGroup; children = (
 				F10000000000000000000065 /* FrameflowTheme.swift */,
@@ -73,10 +96,13 @@
 				F10000000000000000000067 /* LibraryModel.swift */,
 				F10000000000000000000068 /* LibraryView.swift */,
 				F10000000000000000000132 /* PlaybackPane.swift */,
+				F1000000000000000000016B /* PlaybackHUD.swift */,
+				F1000000000000000000016A /* PlayerChrome.swift */,
 			); name = Library; path = "Features/Library"; sourceTree = "<group>"; };
 		F10000000000000000000021 /* Media */ = {isa = PBXGroup; children = (
 				F10000000000000000000069 /* MediaFormat.swift */,
 				F1000000000000000000006A /* MediaIntake.swift */,
+				F10000000000000000000169 /* MediaPresentation.swift */,
 				F1000000000000000000006B /* MediaPicker.swift */,
 			); name = Media; path = "Media"; sourceTree = "<group>"; };
 		F10000000000000000000022 /* Playback */ = {isa = PBXGroup; children = (
@@ -95,6 +121,7 @@
 		F10000000000000000000002 /* Root */ = {isa = PBXGroup; children = (
 				F10000000000000000000003 /* Frameflow */,
 				F10000000000000000000004 /* FrameflowTests */,
+				F10000000000000000000188 /* FrameflowUITests */,
 				F10000000000000000000005 /* Products */,
 			); sourceTree = "<group>"; };
 		F10000000000000000000003 /* Frameflow */ = {isa = PBXGroup; children = (
@@ -108,14 +135,20 @@
 			); path = Frameflow; sourceTree = "<group>"; };
 		F10000000000000000000004 /* FrameflowTests */ = {isa = PBXGroup; children = (
 				F1000000000000000000006F /* MediaIntakeTests.swift */,
+				F1000000000000000000016C /* PlayerExperienceTests.swift */,
 				F10000000000000000000133 /* PlaybackIntegrationTests.swift */,
 			); path = FrameflowTests; sourceTree = "<group>"; };
 		F10000000000000000000005 /* Products */ = {isa = PBXGroup; children = (
 				F10000000000000000000014 /* Frameflow.app */,
 				F10000000000000000000015 /* FrameflowTests.xctest */,
+				F10000000000000000000189 /* FrameflowUITests.xctest */,
 			); sourceTree = "<group>"; };
 		F10000000000000000000028 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				F100000000000000000000C8 /* FrameflowApp.swift in Sources */,
+				F1000000000000000000017F /* PlaybackHUD.swift in Sources */,
+				F1000000000000000000017E /* PlayerChrome.swift in Sources */,
+				F1000000000000000000017D /* MediaPresentation.swift in Sources */,
+				F1000000000000000000017C /* PlayerWindow.swift in Sources */,
 				F100000000000000000000C9 /* FrameflowTheme.swift in Sources */,
 				F100000000000000000000CA /* MediaActionButton.swift in Sources */,
 				F100000000000000000000CB /* LibraryModel.swift in Sources */,
@@ -139,6 +172,7 @@
 			); runOnlyForDeploymentPostprocessing = 0; };
 		F1000000000000000000002B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */,
+				F10000000000000000000180 /* PlayerExperienceTests.swift in Sources */,
 				F10000000000000000000147 /* PlaybackIntegrationTests.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		F1000000000000000000002C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
@@ -161,9 +195,10 @@
 			); dependencies = (
 				F10000000000000000000032 /* Frameflow dependency */,
 			); name = FrameflowTests; productName = FrameflowTests; productReference = F10000000000000000000015 /* FrameflowTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
-		F10000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = { LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = { F1000000000000000000000B = { TestTargetID = F1000000000000000000000A; }; }; }; buildConfigurationList = F1000000000000000000003E /* Project configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = F10000000000000000000002 /* Root */; productRefGroup = F10000000000000000000005 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (
+		F10000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = { LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = { F1000000000000000000018C = { TestTargetID = F1000000000000000000000A; }; F1000000000000000000000B = { TestTargetID = F1000000000000000000000A; }; }; }; buildConfigurationList = F1000000000000000000003E /* Project configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = F10000000000000000000002 /* Root */; productRefGroup = F10000000000000000000005 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (
 				F1000000000000000000000A /* Frameflow */,
 				F1000000000000000000000B /* FrameflowTests */,
+				F1000000000000000000018C /* FrameflowUITests */,
 			); };
 		F10000000000000000000046 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include");

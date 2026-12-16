@@ -12,6 +12,9 @@
          <TestableReference skipped="NO" parallelizable="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="F1000000000000000000000B" BuildableName="FrameflowTests.xctest" BlueprintName="FrameflowTests" ReferencedContainer="container:Frameflow.xcodeproj"/>
          </TestableReference>
+         <TestableReference skipped="NO" parallelizable="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="F1000000000000000000018C" BuildableName="FrameflowUITests.xctest" BlueprintName="FrameflowUITests" ReferencedContainer="container:Frameflow.xcodeproj"/>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0">

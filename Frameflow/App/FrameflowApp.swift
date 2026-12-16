@@ -6,12 +6,15 @@ struct FrameflowApp: App {
     @State private var library = LibraryModel()
     @State private var playback = PlaybackModel()
     @State private var settings = AppSettings()
+    @State private var chrome = PlayerChrome()
+    @State private var playerWindow = PlayerWindow()
 
     var body: some Scene {
         Window("Frameflow", id: "library") {
-            LibraryView(model: library, playback: playback, settings: settings)
+            LibraryView(model: library, playback: playback, settings: settings, chrome: chrome, playerWindow: playerWindow)
                 .preferredColorScheme(.dark)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1060, height: 680)
         .commands {
             CommandGroup(replacing: .newItem) {

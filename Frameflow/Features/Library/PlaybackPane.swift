@@ -2,225 +2,154 @@ import SwiftUI
 
 struct PlaybackPane: View {
     let playback: PlaybackModel
+    let library: LibraryModel
+    let chrome: PlayerChrome
+    let window: PlayerWindow
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var compactControls = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Color.black
-                VideoSurfaceView(surface: playback.surface, showsVideo: showsVideo)
-                    .accessibilityHidden(true)
-                PlaybackBackdrop(playback: playback)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack(alignment: .bottom) {
+            playback.videoVisible ? Color.black : FrameflowTheme.background
+            VideoSurfaceView(surface: playback.engine.surface, showsVideo: playback.videoVisible)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
 
-            if let item = playback.item {
-                PlaybackControls(playback: playback, item: item)
+            backdrop
+                .padding(.bottom, playback.videoVisible ? 0 : 126)
+
+            if playback.videoVisible {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { window.toggleFullscreen() }
+                    .accessibilityHidden(true)
+
+                if let detail = playback.media.videoDetail {
+                    Text(detail)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.65), in: .rect(cornerRadius: 5))
+                        .padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .opacity(chrome.visible ? 1 : 0)
+                        .animation(fade, value: chrome.visible)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(!chrome.visible)
+                }
+            }
+
+            if playback.item != nil {
+                PlaybackHUD(playback: playback, library: library, chrome: chrome, window: window, compact: compactControls)
+                    .frame(maxWidth: 690)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+                    .opacity(chrome.visible ? 1 : 0)
+                    .animation(fade, value: chrome.visible)
+                    .allowsHitTesting(chrome.visible)
+                    .accessibilityHidden(!chrome.visible)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: { compactControls = $0 }
     }
 
-    private var showsVideo: Bool {
-        let snapshot = playback.snapshot
-        return snapshot.hasVideo && (snapshot.status == .playing || snapshot.status == .paused)
-    }
-}
+    private var fade: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.17) }
 
-private struct PlaybackBackdrop: View {
-    let playback: PlaybackModel
-
-    var body: some View {
+    @ViewBuilder
+    private var backdrop: some View {
         if let item = playback.item {
-            switch playback.snapshot.status {
-            case .loading, .idle:
-                status { ProgressView("Opening media…") }
+            switch playback.transport.status {
+            case .idle, .loading:
+                status { ProgressView("Opening media…").controlSize(.small) }
             case .failed(let message):
                 status {
                     Label("Playback unavailable", systemImage: "exclamationmark.circle").font(.headline)
                     Text(message).foregroundStyle(.secondary)
                 }
+            case .stopped where item.format == .audio, .ended where item.format == .audio:
+                MusicStage(item: item, media: playback.media)
             case .stopped:
                 status { Label("Stopped", systemImage: "stop.fill") }
             case .ended:
                 status { Label("Playback finished", systemImage: "checkmark.circle") }
             case .playing, .paused:
-                if !playback.snapshot.hasVideo {
-                    status { Label(item.name, systemImage: "waveform") }
+                if !playback.videoVisible {
+                    MusicStage(item: item, media: playback.media)
                 }
             }
         } else {
-            status { Label("Choose a file to play", systemImage: "play.rectangle") }
+            status {
+                Image(systemName: "play.rectangle")
+                    .font(.system(size: 29, weight: .light))
+                    .foregroundStyle(FrameflowTheme.accent)
+                Text("Choose a file from the queue").font(.headline)
+            }
         }
     }
 
-    private func status<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: FrameflowTheme.small, content: content)
+    private func status<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 11, content: content)
             .multilineTextAlignment(.center)
             .padding(FrameflowTheme.medium)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black)
     }
 }
 
-private struct PlaybackControls: View {
-    let playback: PlaybackModel
+private struct MusicStage: View {
     let item: MediaItem
-    @State private var scrubPosition: Double?
-
-    private var snapshot: PlaybackSnapshot { playback.snapshot }
-    private var active: Bool { snapshot.status == .playing || snapshot.status == .paused }
+    let media: MediaPresentation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FrameflowTheme.small) {
-            Text(item.name)
-                .font(.headline)
-                .lineLimit(1)
-                .help(item.url.path)
-            timeline
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    transport
-                    Spacer(minLength: 8)
-                    settings
-                }
-                VStack(alignment: .leading) {
-                    transport
-                    settings
-                }
-            }
-        }
-        .padding(FrameflowTheme.medium)
-        .background(FrameflowTheme.surface)
-        .onChange(of: item.id) { _, _ in scrubPosition = nil }
-    }
+        GeometryReader { geometry in
+            let compact = geometry.size.height < 360 || geometry.size.width < 500
+            let layout = compact ? AnyLayout(HStackLayout(spacing: 22)) : AnyLayout(VStackLayout(spacing: 20))
+            let artSize = compact ? min(146, geometry.size.width * 0.29) : min(244, geometry.size.height - 108)
 
-    private var timeline: some View {
-        HStack(spacing: FrameflowTheme.small) {
-            Text(timestamp(scrubPosition ?? snapshot.position))
-            Slider(
-                value: Binding(
-                    get: { min(scrubPosition ?? snapshot.position, max(snapshot.duration ?? 0, 0.01)) },
-                    set: { value in
-                        if scrubPosition == nil { playback.engine.seek(to: value) }
-                        else { scrubPosition = value }
-                    }
-                ),
-                in: 0...max(snapshot.duration ?? 0, 0.01),
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubPosition = snapshot.position
-                    } else if let scrubPosition {
-                        playback.engine.seek(to: scrubPosition)
-                        self.scrubPosition = nil
+            layout {
+                cover
+                    .frame(width: artSize, height: artSize)
+
+                VStack(alignment: compact ? .leading : .center, spacing: 7) {
+                    Text(media.title ?? item.url.deletingPathExtension().lastPathComponent)
+                        .font(.system(size: 23, weight: .semibold))
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("music-title")
+                    let byline = [media.artist, media.album].compactMap { $0 }.joined(separator: "  ·  ")
+                    if !byline.isEmpty {
+                        Text(byline)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .accessibilityIdentifier("music-byline")
                     }
                 }
-            ) {
-                Text("Playback position")
             }
-            .labelsHidden()
-            .disabled(!active || (snapshot.duration ?? 0) <= 0)
-            .accessibilityValue(timestamp(scrubPosition ?? snapshot.position))
-
-            Text(snapshot.duration.map(timestamp) ?? "–:––")
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .font(.caption.monospacedDigit())
-        .foregroundStyle(.secondary)
+        .background(FrameflowTheme.background)
     }
 
-    private var transport: some View {
-        HStack(spacing: FrameflowTheme.small) {
-            let symbol = switch snapshot.status {
-            case .playing: "pause.fill"
-            case .ended, .stopped, .failed: "arrow.counterclockwise"
-            default: "play.fill"
+    private var cover: some View {
+        ZStack {
+            FrameflowTheme.raised
+            if let artwork = media.artwork {
+                Image(decorative: artwork, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "waveform")
+                    .font(.system(size: 45, weight: .ultraLight))
+                    .foregroundStyle(FrameflowTheme.accent)
+                    .accessibilityHidden(true)
             }
-            let label = switch snapshot.status {
-            case .playing: "Pause"
-            case .ended, .stopped: "Replay"
-            case .failed: "Retry playback"
-            default: "Play"
-            }
-            iconButton(label, symbol: symbol, action: playback.togglePlayback)
-                .keyboardShortcut(.space, modifiers: [])
-                .disabled(snapshot.status == .loading || snapshot.status == .idle)
-
-            iconButton("Stop", symbol: "stop.fill", action: playback.engine.stop)
-                .disabled(!active && snapshot.status != .loading)
-
-            iconButton(snapshot.muted ? "Unmute" : "Mute", symbol: snapshot.muted ? "speaker.slash" : "speaker.wave.2") {
-                playback.engine.setMuted(!snapshot.muted)
-            }
-            Slider(value: Binding(get: { snapshot.volume }, set: playback.engine.setVolume), in: 0...100) {
-                Text("Volume")
-            }
-            .labelsHidden()
-            .frame(width: 64)
-            .help("Volume")
         }
-    }
-
-    private var settings: some View {
-        HStack(spacing: FrameflowTheme.small) {
-            Menu {
-                Picker("Playback speed", selection: Binding(get: { snapshot.speed }, set: playback.engine.setSpeed)) {
-                    ForEach(1...16, id: \.self) { quarter in
-                        let speed = Double(quarter) / 4
-                        Text(rateLabel(speed)).tag(speed)
-                    }
-                }
-            } label: {
-                Text(rateLabel(snapshot.speed)).monospacedDigit()
-            }
-            .fixedSize()
-            .help("Playback speed")
-            .accessibilityLabel("Playback speed")
-            .accessibilityValue(rateLabel(snapshot.speed))
-
-            trackMenu(.audio, title: "Audio", symbol: "waveform")
-            trackMenu(.subtitle, title: "Subtitles", symbol: "captions.bubble")
-        }
-        .controlSize(.small)
-    }
-
-    private func trackMenu(_ kind: PlaybackTrack.Kind, title: String, symbol: String) -> some View {
-        let tracks = snapshot.tracks.filter { $0.kind == kind }
-        let selection = Binding<Int64?>(
-            get: { kind == .audio ? snapshot.audioTrack : snapshot.subtitleTrack },
-            set: { playback.engine.selectTrack($0, kind: kind) }
-        )
-
-        return Menu {
-            Picker(title, selection: selection) {
-                Text("Off").tag(nil as Int64?)
-                ForEach(tracks) { track in
-                    Text(track.title).tag(Optional(track.id))
-                }
-            }
-        } label: {
-            Label(title, systemImage: symbol)
-                .labelStyle(.iconOnly)
-        }
-        .fixedSize()
-        .help(title)
-        .disabled(!active || tracks.isEmpty)
-    }
-
-    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 22, height: 22)
-        }
-        .buttonStyle(.borderless)
-        .help(title)
-    }
-
-    private func timestamp(_ seconds: Double) -> String {
-        Duration.seconds(max(0, seconds.rounded(.down))).formatted(
-            .time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond)
-        )
-    }
-
-    private func rateLabel(_ speed: Double) -> String {
-        "\(speed.formatted(.number.precision(.fractionLength(0...2))))×"
+        .clipShape(.rect(cornerRadius: FrameflowTheme.corner))
+        .overlay { RoundedRectangle(cornerRadius: FrameflowTheme.corner).strokeBorder(FrameflowTheme.border) }
     }
 }

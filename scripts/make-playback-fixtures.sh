@@ -12,6 +12,9 @@ mkdir -p "$output_dir"
     -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -threads:v 2 \
     -c:a aac -movflags +faststart "$output_dir/Video.mp4"
 
+"$ffmpeg" -hide_banner -loglevel error -y -stream_loop 4 -i "$output_dir/Video.mp4" \
+    -c copy -movflags +faststart "$output_dir/Extended.mp4"
+
 cat > "$output_dir/Dialogue.srt" <<'SUBTITLE'
 1
 00:00:00,000 --> 00:00:03,900

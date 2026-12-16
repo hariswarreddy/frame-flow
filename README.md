@@ -32,9 +32,23 @@ The local app uses ad hoc signing. The app code targets macOS 14, but the tested
 
 Use **Open File** (⌘O) or **Open Folder** (⇧⌘O), or drag local files and folders into the window. Folder selection lists recognized audio and video files directly inside the folder. Use **Frameflow → Settings** (⌘,) to include hidden files in future folder scans.
 
-Opening a file starts playback. Opening a folder lists its media for you to choose. The timeline commits a seek when you release the slider. Use the speed menu for 0.25×–4× playback and the track menus to select embedded audio and subtitles.
+Opening a file starts playback. Opening a folder lists its media in the queue. The previous and next buttons follow the queue order. Collapse the queue from the title bar to give the video more space.
 
-See the [Phase 2 verification notes](docs/phase-2.md) for tested formats and performance measurements.
+Move the pointer to reveal the video controls. They fade during playback and stay visible while paused or while you interact with them. The timeline commits a seek when you release it. The speed popover offers 0.05× steps between 0.25× and 4×, and the track popovers select embedded audio and subtitles. Music view uses embedded titles, artist, album, and cover art when AVFoundation exposes them.
+
+| Shortcut | Action |
+| --- | --- |
+| Space | Play or pause |
+| ← / → | Seek back or forward 10 seconds |
+| ↑ / ↓ | Adjust volume by 5 percentage points |
+| M | Mute or unmute |
+| F or double-click video | Toggle native fullscreen |
+| Escape | Exit fullscreen |
+| Hold R | Temporarily increase speed, then restore the previous rate when released |
+
+Player shortcuts yield to active controls, sheets, menus, text inputs, and VoiceOver.
+
+See the [Phase 3 verification notes](docs/phase-3.md) for interface tests and the [Phase 2 verification notes](docs/phase-2.md) for the playback baseline.
 
 ## Source layout
 
@@ -46,6 +60,7 @@ See the [Phase 2 verification notes](docs/phase-2.md) for tested formats and per
 | `Frameflow/Media` | AppKit picker and cancellable local media intake |
 | `Frameflow/Playback` | Playback contracts, libmpv client, and native video surface |
 | `Frameflow/Settings` | Settings scene and preferences |
-| `FrameflowTests` | Media intake, settings, and playback integration tests |
+| `FrameflowTests` | Media intake, settings, playback, and native window integration tests |
+| `FrameflowUITests` | End-to-end native picker tests and app-window screenshots |
 
 See [Contributing](CONTRIBUTING.md) and the [libmpv and licensing strategy](docs/dependencies-and-licensing.md).

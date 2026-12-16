@@ -9,12 +9,31 @@ final class PlayerChrome {
     }
 
     enum Interaction: Hashable {
-        case hover, timeline, timelineFocus, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
+        case hover, timelineHover, search, timeline, timelineFocus, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
     }
 
     private(set) var visible = true
     private(set) var fullscreen = false
     var queueVisible = false
+    var searchRequest = 0
+    private(set) var feedback: String?
+    @ObservationIgnored private var feedbackTask: Task<Void, Never>?
+
+    func focusSearch() {
+        queueVisible = true
+        searchRequest &+= 1
+        reveal()
+    }
+
+    func showFeedback(_ message: String) {
+        feedback = message
+        feedbackTask?.cancel()
+        feedbackTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1050)) }
+            catch { return }
+            self?.feedback = nil
+        }
+    }
     var popover: Popover? {
         didSet { set(.popover, active: popover != nil) }
     }
@@ -29,11 +48,11 @@ final class PlayerChrome {
         self.delay = delay
     }
 
-    deinit { timeout?.cancel() }
+    deinit { timeout?.cancel(); feedbackTask?.cancel() }
 
     var capturesKeys: Bool {
         popover != nil || !interactions.isDisjoint(with: [
-            .focus, .windowFocus, .queueFocus, .timeline, .timelineFocus, .volume, .menu
+            .focus, .windowFocus, .queueFocus, .search, .timeline, .timelineFocus, .volume, .menu
         ])
     }
 

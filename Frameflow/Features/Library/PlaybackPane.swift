@@ -8,6 +8,7 @@ struct PlaybackPane: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactControls = false
+    @State private var preview = TimelinePreview()
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -42,7 +43,7 @@ struct PlaybackPane: View {
             }
 
             if playback.item != nil {
-                PlaybackHUD(playback: playback, library: library, chrome: chrome, window: window, compact: compactControls)
+                PlaybackHUD(playback: playback, library: library, chrome: chrome, window: window, compact: compactControls, preview: preview)
                     .frame(maxWidth: 690)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 14)
@@ -53,6 +54,9 @@ struct PlaybackPane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .coordinateSpace(name: "timeline-stage")
+        .overlay { TimelinePreviewLayer(preview: preview) }
+        .overlay(alignment: .top) { ShortcutFeedback(chrome: chrome) }
         .clipped()
         .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: { compactControls = $0 }
     }
@@ -151,5 +155,30 @@ private struct MusicStage: View {
         }
         .clipShape(.rect(cornerRadius: FrameflowTheme.corner))
         .overlay { RoundedRectangle(cornerRadius: FrameflowTheme.corner).strokeBorder(FrameflowTheme.border) }
+    }
+}
+
+private struct ShortcutFeedback: View {
+    let chrome: PlayerChrome
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if let feedback = chrome.feedback {
+                Text(feedback)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(FrameflowTheme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(FrameflowTheme.surface.opacity(0.94), in: .capsule)
+                    .overlay { Capsule().strokeBorder(FrameflowTheme.border) }
+                    .padding(.top, 16)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("shortcut-feedback")
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: chrome.feedback != nil)
     }
 }

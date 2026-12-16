@@ -18,9 +18,10 @@ struct PlayerWindowBridge: NSViewRepresentable {
     let window: PlayerWindow
     let chrome: PlayerChrome
     let playback: PlaybackModel
+    let library: LibraryModel
 
     func makeNSView(context: Context) -> WindowEventView {
-        WindowEventView(playerWindow: window, chrome: chrome, playback: playback)
+        WindowEventView(playerWindow: window, chrome: chrome, playback: playback, library: library)
     }
 
     func updateNSView(_ view: WindowEventView, context: Context) {}
@@ -37,14 +38,15 @@ final class WindowEventView: NSView {
     private weak var observedWindow: NSWindow?
     private var monitor: Any?
     private var notifications: [NSObjectProtocol] = []
-    private var heldRateKey: UInt16?
+    private let shortcuts: ShortcutManager
     private var menuDepth = 0
     private var acceptedMouseMoves = false
 
-    init(playerWindow: PlayerWindow, chrome: PlayerChrome, playback: PlaybackModel) {
+    init(playerWindow: PlayerWindow, chrome: PlayerChrome, playback: PlaybackModel, library: LibraryModel) {
         self.playerWindow = playerWindow
         self.chrome = chrome
         self.playback = playback
+        shortcuts = ShortcutManager(playback: playback, library: library, chrome: chrome, window: playerWindow)
         super.init(frame: .zero)
     }
 
@@ -65,14 +67,20 @@ final class WindowEventView: NSView {
             return self.route(event)
         }
 
-        listen(NSWindow.willEnterFullScreenNotification, on: window) { $0.playerWindow.setTransitioning(true) }
-        listen(NSWindow.willExitFullScreenNotification, on: window) { $0.playerWindow.setTransitioning(true) }
+        listen(NSWindow.willEnterFullScreenNotification, on: window) {
+            $0.shortcuts.releaseHold()
+            $0.playerWindow.setTransitioning(true)
+        }
+        listen(NSWindow.willExitFullScreenNotification, on: window) {
+            $0.shortcuts.releaseHold()
+            $0.playerWindow.setTransitioning(true)
+        }
         listen(NSWindow.didEnterFullScreenNotification, on: window) { $0.didChangeFullscreen(true) }
         listen(NSWindow.didExitFullScreenNotification, on: window) { $0.didChangeFullscreen(false) }
-        listen(NSWindow.didResignKeyNotification, on: window) { $0.releaseRateKey() }
+        listen(NSWindow.didResignKeyNotification, on: window) { $0.shortcuts.releaseHold() }
         listen(NSMenu.didBeginTrackingNotification, on: nil) {
             $0.menuDepth += 1
-            $0.releaseRateKey()
+            $0.shortcuts.releaseHold()
             $0.chrome.set(.menu, active: true)
         }
         listen(NSMenu.didEndTrackingNotification, on: nil) {
@@ -83,7 +91,7 @@ final class WindowEventView: NSView {
     }
 
     func disconnect() {
-        releaseRateKey()
+        shortcuts.releaseHold()
         if let monitor { NSEvent.removeMonitor(monitor) }
         self.monitor = nil
         for token in notifications { NotificationCenter.default.removeObserver(token) }
@@ -110,10 +118,7 @@ final class WindowEventView: NSView {
     }
 
     private func route(_ event: NSEvent) -> NSEvent? {
-        if event.type == .keyUp, event.keyCode == heldRateKey {
-            releaseRateKey()
-            return nil
-        }
+        if event.type == .keyUp, shortcuts.keyUp(event.keyCode) { return nil }
 
         guard let window = observedWindow else { return event }
 
@@ -132,41 +137,10 @@ final class WindowEventView: NSView {
         guard event.type == .keyDown, playback.item != nil, !chrome.capturesKeys,
               window.attachedSheet == nil, NSApp.modalWindow == nil,
               !(window.firstResponder is NSTextView), !(window.firstResponder is NSControl),
-              !NSWorkspace.shared.isVoiceOverEnabled,
-              event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else {
+              !NSWorkspace.shared.isVoiceOverEnabled else {
             return event
         }
 
-        switch event.keyCode {
-        case 49:
-            if !event.isARepeat { playback.togglePlayback() }
-        case 123: playback.seek(by: -10)
-        case 124: playback.seek(by: 10)
-        case 125: playback.adjustVolume(by: -5)
-        case 126: playback.adjustVolume(by: 5)
-        case 53 where chrome.fullscreen:
-            if !event.isARepeat { playerWindow.toggleFullscreen() }
-        default:
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "m":
-                if !event.isARepeat { playback.toggleMute() }
-            case "f":
-                if !event.isARepeat { playerWindow.toggleFullscreen() }
-            case "r":
-                if event.isARepeat { return heldRateKey == event.keyCode ? nil : event }
-                guard playback.beginRateHold() else { return event }
-                heldRateKey = event.keyCode
-            default:
-                return event
-            }
-        }
-        chrome.reveal()
-        return nil
-    }
-
-    private func releaseRateKey() {
-        guard heldRateKey != nil else { return }
-        heldRateKey = nil
-        playback.endRateHold()
+        return shortcuts.keyDown(event) ? nil : event
     }
 }

@@ -23,6 +23,9 @@ struct PlaybackSnapshot: Equatable, Sendable {
     }
 
     var status: Status = .idle
+    var mediaURL: URL?
+    var subtitleDelay = 0.0
+    var subtitleScale = 1.0
     var position: TimeInterval = 0
     var duration: TimeInterval?
     var speed = 1.0
@@ -40,6 +43,7 @@ struct PlaybackDiagnostics: Sendable {
     let hardwareDecoder: String?
     let pitchCorrection: Bool?
     let audioOutput: String?
+    let position: Double?
     let videoDrops: Int64?
     let decoderDrops: Int64?
     let presentedFrames: UInt64

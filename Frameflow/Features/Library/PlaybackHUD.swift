@@ -10,6 +10,7 @@ struct PlaybackHUD: View {
     let chrome: PlayerChrome
     let window: PlayerWindow
     let compact: Bool
+    let preview: TimelinePreview
 
     @FocusState private var focus: Focus?
     @State private var volumePreview: Double?
@@ -18,7 +19,7 @@ struct PlaybackHUD: View {
 
     var body: some View {
         VStack(spacing: 7) {
-            PlaybackTimelineBar(playback: playback, chrome: chrome)
+            PlaybackTimelineBar(playback: playback, chrome: chrome, preview: preview)
 
             let layout = compact ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -72,7 +73,7 @@ struct PlaybackHUD: View {
             }
             .disabled(next == nil)
 
-            icon("Stop", "stop.fill", focus: .stop, id: "stop", action: playback.engine.stop)
+            icon("Stop", "stop.fill", focus: .stop, id: "stop", action: playback.stop)
                 .disabled(!transport.active && transport.status != .loading)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -185,6 +186,8 @@ struct PlaybackHUD: View {
 private struct PlaybackTimelineBar: View {
     let playback: PlaybackModel
     let chrome: PlayerChrome
+    let preview: TimelinePreview
+    @State private var sliderFrame = CGRect.zero
     @State private var scrubPosition: Double?
     @FocusState private var focused: Bool
 
@@ -196,6 +199,9 @@ private struct PlaybackTimelineBar: View {
         HStack(spacing: 9) {
             Text(timestamp(position))
                 .frame(minWidth: 31, alignment: .leading)
+                .accessibilityLabel("Current Playback Time")
+                .accessibilityValue(timestamp(position))
+                .accessibilityIdentifier("playback-current-time")
             Slider(value: Binding(
                 get: { min(position, max(duration, 0.01)) },
                 set: { value in
@@ -218,6 +224,20 @@ private struct PlaybackTimelineBar: View {
                 .focused($focused)
                 .accessibilityIdentifier("timeline")
                 .accessibilityValue(timestamp(position))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("timeline-stage")) } action: { sliderFrame = $0 }
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        guard playback.videoVisible, let item = playback.item,
+                              let time = TimelineMapping.timestamp(x: point.x, width: sliderFrame.width, duration: duration)
+                        else { hidePreview(); return }
+                        chrome.set(.timelineHover, active: true)
+                        preview.hover(CGPoint(x: sliderFrame.minX + point.x, y: sliderFrame.minY),
+                                      item: item, timestamp: time, duration: duration)
+                    case .ended:
+                        hidePreview()
+                    }
+                }
 
             Text(timeline.duration.map(timestamp) ?? "–:––")
                 .frame(minWidth: 31, alignment: .trailing)
@@ -227,12 +247,22 @@ private struct PlaybackTimelineBar: View {
         .onChange(of: focused) { _, value in chrome.set(.timelineFocus, active: value) }
         .onChange(of: playback.item?.id) {
             scrubPosition = nil
+            hidePreview()
             chrome.set(.timeline, active: false)
         }
+        .onChange(of: playback.videoVisible) { _, visible in
+            if !visible { hidePreview() }
+        }
         .onDisappear {
+            hidePreview()
             chrome.set(.timeline, active: false)
             chrome.set(.timelineFocus, active: false)
         }
+    }
+
+    private func hidePreview() {
+        preview.hide()
+        chrome.set(.timelineHover, active: false)
     }
 
     private func timestamp(_ seconds: Double) -> String {

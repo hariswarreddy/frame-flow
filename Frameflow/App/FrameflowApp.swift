@@ -4,30 +4,81 @@ import SwiftUI
 @MainActor
 struct FrameflowApp: App {
     @State private var library = LibraryModel()
-    @State private var playback = PlaybackModel()
+    @State private var playback = PlaybackModel(history: PlaybackHistory())
     @State private var settings = AppSettings()
     @State private var chrome = PlayerChrome()
     @State private var playerWindow = PlayerWindow()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("Frameflow", id: "library") {
             LibraryView(model: library, playback: playback, settings: settings, chrome: chrome, playerWindow: playerWindow)
                 .preferredColorScheme(.dark)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    playback.checkpoint(force: true)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    playback.checkpoint(force: true)
+                    playback.history?.flush()
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1060, height: 680)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open File…") { open(.files) }
-                    .keyboardShortcut("o")
-                Button("Open Folder…") { open(.folder) }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                menu(.openFile) { open(.files) }
+                menu(.openFolder) { open(.folder) }
+            }
+            CommandMenu("Playback") {
+                Button("Play or Pause", action: playback.togglePlayback).disabled(playback.item == nil)
+                Button("Previous Media") { navigate(-1) }
+                    .disabled(library.neighbor(of: playback.item, offset: -1) == nil)
+                Button("Next Media") { navigate(1) }
+                    .disabled(library.neighbor(of: playback.item, offset: 1) == nil)
+                Divider()
+                menu(.externalSubtitle, action: subtitle).disabled(!playback.transport.active)
+                Button("Toggle Fullscreen", action: playerWindow.toggleFullscreen)
+            }
+            CommandGroup(after: .toolbar) {
+                menu(.queue) { chrome.queueVisible.toggle() }
+                    .disabled(playback.item == nil)
+                menu(.search, action: chrome.focusSearch).disabled(library.queue.isEmpty)
+            }
+            CommandGroup(after: .help) {
+                menu(.reference) { openWindow(id: "shortcuts") }
             }
         }
 
+        Window("Keyboard Shortcuts", id: "shortcuts") {
+            ShortcutReferenceView().preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 460, height: 560)
+
         Settings {
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, history: playback.history)
                 .preferredColorScheme(.dark)
+        }
+    }
+
+    private func menu(_ action: PlayerAction, action perform: @escaping () -> Void) -> some View {
+        let binding = ShortcutCatalog.entries.first { $0.action == action && $0.nativeMenu }
+        return Button(binding?.title ?? "", action: perform)
+            .keyboardShortcut(binding.map { KeyboardShortcut($0.key.equivalent, modifiers: $0.swiftModifiers) })
+    }
+
+    private func navigate(_ offset: Int) {
+        if let item = library.neighbor(of: playback.item, offset: offset) { playback.play(item) }
+    }
+
+    private func subtitle() {
+        guard playback.transport.active else { return }
+        MediaPicker.open(.subtitles) { urls in
+            guard let url = urls.first else { return }
+            playback.engine.loadSubtitle(url) { [chrome] success in
+                Task { @MainActor in
+                    chrome.showFeedback(success ? "Subtitles: \(url.lastPathComponent)" : "Could not load subtitles")
+                }
+            }
         }
     }
 

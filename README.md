@@ -10,7 +10,7 @@ Use Xcode with Swift 6 and a macOS 14 or newer SDK. Install libmpv for developme
 brew install mpv
 ```
 
-The Xcode target defaults to the standard Homebrew prefix for its architecture. For a custom build, set `MPV_PREFIX=/path/to/prefix` with `include/mpv` and `lib/libmpv.dylib` underneath it. Tests also use FFmpeg with `libx264` to generate local media fixtures. Set `FRAMEFLOW_FFMPEG` to an alternate executable when building the test target if needed.
+The Xcode target defaults to the standard Homebrew prefix for its architecture. For a custom build, set `MPV_PREFIX=/path/to/prefix` with `include/mpv` and `lib/libmpv.dylib` underneath it. Set `FFMPEG_PREFIX` for a custom FFmpeg installation with libavformat, libavcodec, libavutil, and libswscale. The tests use the FFmpeg executable with `libx264` to generate local fixtures. Set `FRAMEFLOW_FFMPEG` to an alternate executable when building the test target if needed.
 
 1. Open `Frameflow.xcodeproj` in Xcode.
 2. Select the shared **Frameflow** scheme and **My Mac**.
@@ -32,23 +32,43 @@ The local app uses ad hoc signing. The app code targets macOS 14, but the tested
 
 Use **Open File** (⌘O) or **Open Folder** (⇧⌘O), or drag local files and folders into the window. Folder selection lists recognized audio and video files directly inside the folder. Use **Frameflow → Settings** (⌘,) to include hidden files in future folder scans.
 
-Opening a file starts playback. Opening a folder lists its media in the queue. The previous and next buttons follow the queue order. Collapse the queue from the title bar to give the video more space.
+Opening a file starts playback and attempts to list supported media from its parent folder. macOS grants access to the file chosen in the picker. If it restricts access to the rest of the folder, use **Open Folder** to authorize that folder. The queue can filter by filename or media type, sort by name, date or known duration, shuffle, repeat and autoplay. Collapse it from the title bar to give the video more space.
 
-Move the pointer to reveal the video controls. They fade during playback and stay visible while paused or while you interact with them. The timeline commits a seek when you release it. The speed popover offers 0.05× steps between 0.25× and 4×, and the track popovers select embedded audio and subtitles. Music view uses embedded titles, artist, album, and cover art when AVFoundation exposes them.
+Move the pointer to reveal the video controls. Hover over the timeline for a frame preview. The seek commits when you release the slider. Music view uses embedded titles, artist, album and cover art when AVFoundation exposes them.
+
+The welcome screen shows recent media and videos you can continue watching. Resume uses the last saved position for unfinished videos at least five seconds in and three seconds from the end, when duration is known. Remove individual history entries from the welcome screen or clear all history and the thumbnail cache from Settings.
+
+## Keyboard shortcuts
+
+Open the in-app reference with **⌘/**. Playback shortcuts yield to editing, focused controls, sheets, native menus, popovers and VoiceOver.
 
 | Shortcut | Action |
 | --- | --- |
-| Space | Play or pause |
-| ← / → | Seek back or forward 10 seconds |
-| ↑ / ↓ | Adjust volume by 5 percentage points |
+| Space or K | Play or pause |
+| ← or J / → or L | Seek back / forward 10 seconds |
+| ⇧← / ⇧→ | Seek back / forward 30 seconds |
+| ⌥← / ⌥→ | Seek back / forward 60 seconds |
+| ⌘← / ⌘→ | Previous / next media |
+| 0 through 9 | Seek to 0% through 90% |
+| Comma / period | Previous / next video frame while paused |
+| Hold R | Temporarily increase speed, then restore it on release |
+| ↑ / ↓ | Adjust volume by five percentage points |
 | M | Mute or unmute |
+| A / ⇧A | Cycle audio tracks / open the audio selector |
+| C / ⇧C | Toggle / cycle subtitles |
+| ⌘⇧S | Open an external subtitle file |
+| G / H | Decrease / increase subtitle delay by 100 ms |
+| ⇧G / ⇧H | Decrease / increase scalable subtitle size |
+| [ / ] | Decrease / increase speed by 0.05× |
+| ⇧[ / ⇧] | Decrease / increase speed by 0.25× |
+| Backslash | Reset speed to 1× |
 | F or double-click video | Toggle native fullscreen |
-| Escape | Exit fullscreen |
-| Hold R | Temporarily increase speed, then restore the previous rate when released |
+| Escape | Close the popover or exit fullscreen |
+| ⌘O / ⌘⇧O | Open a file / folder |
+| ⌘B / ⌘F | Toggle the queue / focus queue search |
+| ⌘, / ⌘/ | Open settings / the keyboard shortcut reference |
 
-Player shortcuts yield to active controls, sheets, menus, text inputs, and VoiceOver.
-
-See the [Phase 3 verification notes](docs/phase-3.md) for interface tests and the [Phase 2 verification notes](docs/phase-2.md) for the playback baseline.
+See the [Phase 4 notes](docs/phase-4.md) for pipeline details, sandbox behavior and verification. Earlier comparisons are in the [Phase 2](docs/phase-2.md) and [Phase 3](docs/phase-3.md) notes.
 
 ## Source layout
 
@@ -57,7 +77,7 @@ See the [Phase 3 verification notes](docs/phase-3.md) for interface tests and th
 | `Frameflow/App` | SwiftUI scenes, lifecycle, and native menu commands |
 | `Frameflow/Design` | Visual tokens and reusable controls |
 | `Frameflow/Features/Library` | Library view and observable state |
-| `Frameflow/Media` | AppKit picker and cancellable local media intake |
+| `Frameflow/Media` | Local media intake, FFmpeg previews, and on-device history |
 | `Frameflow/Playback` | Playback contracts, libmpv client, and native video surface |
 | `Frameflow/Settings` | Settings scene and preferences |
 | `FrameflowTests` | Media intake, settings, playback, and native window integration tests |

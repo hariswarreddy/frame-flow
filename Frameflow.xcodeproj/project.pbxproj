@@ -4,6 +4,23 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+		F100000000000000000001FC /* MediaNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaNavigationTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000021A /* MediaNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001FC /* MediaNavigationTests.swift */; };
+		F100000000000000000001FB /* HistorySections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HistorySections.swift"; sourceTree = "<group>"; };
+		F10000000000000000000219 /* HistorySections.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001FB /* HistorySections.swift */; };
+		F100000000000000000001FA /* QueueSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QueueSidebar.swift"; sourceTree = "<group>"; };
+		F10000000000000000000218 /* QueueSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001FA /* QueueSidebar.swift */; };
+		F100000000000000000001F9 /* TimelinePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimelinePreview.swift"; sourceTree = "<group>"; };
+		F10000000000000000000217 /* TimelinePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001F9 /* TimelinePreview.swift */; };
+		F100000000000000000001F8 /* FrameflowThumbnail.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Native/FrameflowThumbnail.h"; sourceTree = "<group>"; };
+		F100000000000000000001F7 /* FrameflowThumbnail.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "Native/FrameflowThumbnail.c"; sourceTree = "<group>"; };
+		F10000000000000000000215 /* FrameflowThumbnail.c in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001F7 /* FrameflowThumbnail.c */; };
+		F100000000000000000001F6 /* PlaybackHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackHistory.swift"; sourceTree = "<group>"; };
+		F10000000000000000000214 /* PlaybackHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001F6 /* PlaybackHistory.swift */; };
+		F100000000000000000001F5 /* ThumbnailService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ThumbnailService.swift"; sourceTree = "<group>"; };
+		F10000000000000000000213 /* ThumbnailService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001F5 /* ThumbnailService.swift */; };
+		F100000000000000000001F4 /* ShortcutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutManager.swift"; sourceTree = "<group>"; };
+		F10000000000000000000212 /* ShortcutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100000000000000000001F4 /* ShortcutManager.swift */; };
 		F10000000000000000000186 /* FrameflowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameflowUITests.swift; sourceTree = "<group>"; };
 		F10000000000000000000187 /* FrameflowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000186 /* FrameflowUITests.swift */; };
 		F10000000000000000000188 /* FrameflowUITests */ = {isa = PBXGroup; children = (F10000000000000000000186 /* FrameflowUITests.swift */, ); path = FrameflowUITests; sourceTree = "<group>"; };
@@ -86,6 +103,7 @@
 		F10000000000000000000016 /* Frameflow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Frameflow.entitlements; sourceTree = "<group>"; };
 		F1000000000000000000001E /* App */ = {isa = PBXGroup; children = (
 				F10000000000000000000064 /* FrameflowApp.swift */,
+				F100000000000000000001F4 /* ShortcutManager.swift */,
 				F10000000000000000000168 /* PlayerWindow.swift */,
 			); name = App; path = "App"; sourceTree = "<group>"; };
 		F1000000000000000000001F /* Design */ = {isa = PBXGroup; children = (
@@ -96,12 +114,19 @@
 				F10000000000000000000067 /* LibraryModel.swift */,
 				F10000000000000000000068 /* LibraryView.swift */,
 				F10000000000000000000132 /* PlaybackPane.swift */,
+				F100000000000000000001FB /* HistorySections.swift */,
+				F100000000000000000001FA /* QueueSidebar.swift */,
+				F100000000000000000001F9 /* TimelinePreview.swift */,
 				F1000000000000000000016B /* PlaybackHUD.swift */,
 				F1000000000000000000016A /* PlayerChrome.swift */,
 			); name = Library; path = "Features/Library"; sourceTree = "<group>"; };
 		F10000000000000000000021 /* Media */ = {isa = PBXGroup; children = (
 				F10000000000000000000069 /* MediaFormat.swift */,
 				F1000000000000000000006A /* MediaIntake.swift */,
+				F100000000000000000001F8 /* FrameflowThumbnail.h */,
+				F100000000000000000001F7 /* FrameflowThumbnail.c */,
+				F100000000000000000001F6 /* PlaybackHistory.swift */,
+				F100000000000000000001F5 /* ThumbnailService.swift */,
 				F10000000000000000000169 /* MediaPresentation.swift */,
 				F1000000000000000000006B /* MediaPicker.swift */,
 			); name = Media; path = "Media"; sourceTree = "<group>"; };
@@ -135,6 +160,7 @@
 			); path = Frameflow; sourceTree = "<group>"; };
 		F10000000000000000000004 /* FrameflowTests */ = {isa = PBXGroup; children = (
 				F1000000000000000000006F /* MediaIntakeTests.swift */,
+				F100000000000000000001FC /* MediaNavigationTests.swift */,
 				F1000000000000000000016C /* PlayerExperienceTests.swift */,
 				F10000000000000000000133 /* PlaybackIntegrationTests.swift */,
 			); path = FrameflowTests; sourceTree = "<group>"; };
@@ -145,6 +171,13 @@
 			); sourceTree = "<group>"; };
 		F10000000000000000000028 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				F100000000000000000000C8 /* FrameflowApp.swift in Sources */,
+				F10000000000000000000219 /* HistorySections.swift in Sources */,
+				F10000000000000000000218 /* QueueSidebar.swift in Sources */,
+				F10000000000000000000217 /* TimelinePreview.swift in Sources */,
+				F10000000000000000000215 /* FrameflowThumbnail.c in Sources */,
+				F10000000000000000000214 /* PlaybackHistory.swift in Sources */,
+				F10000000000000000000213 /* ThumbnailService.swift in Sources */,
+				F10000000000000000000212 /* ShortcutManager.swift in Sources */,
 				F1000000000000000000017F /* PlaybackHUD.swift in Sources */,
 				F1000000000000000000017E /* PlayerChrome.swift in Sources */,
 				F1000000000000000000017D /* MediaPresentation.swift in Sources */,
@@ -172,6 +205,7 @@
 			); runOnlyForDeploymentPostprocessing = 0; };
 		F1000000000000000000002B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */,
+				F1000000000000000000021A /* MediaNavigationTests.swift in Sources */,
 				F10000000000000000000180 /* PlayerExperienceTests.swift in Sources */,
 				F10000000000000000000147 /* PlaybackIntegrationTests.swift in Sources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
@@ -201,10 +235,10 @@
 				F1000000000000000000018C /* FrameflowUITests */,
 			); };
 		F10000000000000000000046 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
-				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include");
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/lib");
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include", "$(FFMPEG_PREFIX)/include");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/lib", "$(FFMPEG_PREFIX)/lib");
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				OTHER_LDFLAGS = ("$(inherited)", "-lmpv", "-framework", "OpenGL");
+				OTHER_LDFLAGS = ("$(inherited)", "-lmpv", "-lavformat", "-lavcodec", "-lavutil", "-lswscale", "-framework", "OpenGL");
 				SWIFT_OBJC_BRIDGING_HEADER = Frameflow/Playback/Native/FrameflowMPV.h;
 				CODE_SIGN_ENTITLEMENTS = Frameflow/Frameflow.entitlements;
 				CODE_SIGN_STYLE = Manual;
@@ -219,10 +253,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 			}; name = Debug; };
 		F10000000000000000000047 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
-				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include");
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/lib");
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include", "$(FFMPEG_PREFIX)/include");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/lib", "$(FFMPEG_PREFIX)/lib");
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				OTHER_LDFLAGS = ("$(inherited)", "-lmpv", "-framework", "OpenGL");
+				OTHER_LDFLAGS = ("$(inherited)", "-lmpv", "-lavformat", "-lavcodec", "-lavutil", "-lswscale", "-framework", "OpenGL");
 				SWIFT_OBJC_BRIDGING_HEADER = Frameflow/Playback/Native/FrameflowMPV.h;
 				CODE_SIGN_ENTITLEMENTS = Frameflow/Frameflow.entitlements;
 				CODE_SIGN_STYLE = Manual;
@@ -241,7 +275,7 @@
 				F10000000000000000000047 /* Release */,
 			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		F10000000000000000000048 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
-				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include");
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include", "$(FFMPEG_PREFIX)/include");
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.tests;
@@ -249,7 +283,7 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Frameflow.app/Contents/MacOS/Frameflow";
 			}; name = Debug; };
 		F10000000000000000000049 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
-				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include");
+				HEADER_SEARCH_PATHS = ("$(inherited)", "$(MPV_PREFIX)/include", "$(FFMPEG_PREFIX)/include");
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.tests;
@@ -262,6 +296,8 @@
 			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		F1000000000000000000004A /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				MPV_PREFIX = /opt/homebrew/opt/mpv;
+				FFMPEG_PREFIX = /opt/homebrew/opt/ffmpeg;
+				"FFMPEG_PREFIX[arch=x86_64]" = /usr/local/opt/ffmpeg;
 				"MPV_PREFIX[arch=x86_64]" = /usr/local/opt/mpv;
 				ONLY_ACTIVE_ARCH = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -275,6 +311,8 @@
 			}; name = Debug; };
 		F1000000000000000000004B /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				MPV_PREFIX = /opt/homebrew/opt/mpv;
+				FFMPEG_PREFIX = /opt/homebrew/opt/ffmpeg;
+				"FFMPEG_PREFIX[arch=x86_64]" = /usr/local/opt/ffmpeg;
 				"MPV_PREFIX[arch=x86_64]" = /usr/local/opt/mpv;
 				ONLY_ACTIVE_ARCH = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;

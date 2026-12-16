@@ -1,0 +1,193 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		F10000000000000000000064 /* FrameflowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FrameflowApp.swift"; sourceTree = "<group>"; };
+		F100000000000000000000C8 /* FrameflowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000064 /* FrameflowApp.swift */; };
+		F10000000000000000000065 /* FrameflowTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FrameflowTheme.swift"; sourceTree = "<group>"; };
+		F100000000000000000000C9 /* FrameflowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000065 /* FrameflowTheme.swift */; };
+		F10000000000000000000066 /* MediaActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaActionButton.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CA /* MediaActionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000066 /* MediaActionButton.swift */; };
+		F10000000000000000000067 /* LibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryModel.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CB /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000067 /* LibraryModel.swift */; };
+		F10000000000000000000068 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryView.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CC /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000068 /* LibraryView.swift */; };
+		F10000000000000000000069 /* MediaFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaFormat.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CD /* MediaFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000069 /* MediaFormat.swift */; };
+		F1000000000000000000006A /* MediaIntake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaIntake.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CE /* MediaIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006A /* MediaIntake.swift */; };
+		F1000000000000000000006B /* MediaPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaPicker.swift"; sourceTree = "<group>"; };
+		F100000000000000000000CF /* MediaPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006B /* MediaPicker.swift */; };
+		F1000000000000000000006C /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackEngine.swift"; sourceTree = "<group>"; };
+		F100000000000000000000D0 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006C /* PlaybackEngine.swift */; };
+		F1000000000000000000006D /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppSettings.swift"; sourceTree = "<group>"; };
+		F100000000000000000000D1 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006D /* AppSettings.swift */; };
+		F1000000000000000000006E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
+		F100000000000000000000D2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006E /* SettingsView.swift */; };
+		F1000000000000000000006F /* MediaIntakeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaIntakeTests.swift"; sourceTree = "<group>"; };
+		F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006F /* MediaIntakeTests.swift */; };
+		F10000000000000000000014 /* Frameflow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Frameflow.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000000000000000000015 /* FrameflowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FrameflowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000000000000000000016 /* Frameflow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Frameflow.entitlements; sourceTree = "<group>"; };
+		F1000000000000000000001E /* App */ = {isa = PBXGroup; children = (
+				F10000000000000000000064 /* FrameflowApp.swift */,
+			); name = App; path = "App"; sourceTree = "<group>"; };
+		F1000000000000000000001F /* Design */ = {isa = PBXGroup; children = (
+				F10000000000000000000065 /* FrameflowTheme.swift */,
+				F10000000000000000000066 /* MediaActionButton.swift */,
+			); name = Design; path = "Design"; sourceTree = "<group>"; };
+		F10000000000000000000020 /* Library */ = {isa = PBXGroup; children = (
+				F10000000000000000000067 /* LibraryModel.swift */,
+				F10000000000000000000068 /* LibraryView.swift */,
+			); name = Library; path = "Features/Library"; sourceTree = "<group>"; };
+		F10000000000000000000021 /* Media */ = {isa = PBXGroup; children = (
+				F10000000000000000000069 /* MediaFormat.swift */,
+				F1000000000000000000006A /* MediaIntake.swift */,
+				F1000000000000000000006B /* MediaPicker.swift */,
+			); name = Media; path = "Media"; sourceTree = "<group>"; };
+		F10000000000000000000022 /* Playback */ = {isa = PBXGroup; children = (
+				F1000000000000000000006C /* PlaybackEngine.swift */,
+			); name = Playback; path = "Playback"; sourceTree = "<group>"; };
+		F10000000000000000000023 /* Settings */ = {isa = PBXGroup; children = (
+				F1000000000000000000006D /* AppSettings.swift */,
+				F1000000000000000000006E /* SettingsView.swift */,
+			); name = Settings; path = "Settings"; sourceTree = "<group>"; };
+		F10000000000000000000002 /* Root */ = {isa = PBXGroup; children = (
+				F10000000000000000000003 /* Frameflow */,
+				F10000000000000000000004 /* FrameflowTests */,
+				F10000000000000000000005 /* Products */,
+			); sourceTree = "<group>"; };
+		F10000000000000000000003 /* Frameflow */ = {isa = PBXGroup; children = (
+				F1000000000000000000001E /* App */,
+				F1000000000000000000001F /* Design */,
+				F10000000000000000000020 /* Library */,
+				F10000000000000000000021 /* Media */,
+				F10000000000000000000022 /* Playback */,
+				F10000000000000000000023 /* Settings */,
+				F10000000000000000000016 /* Frameflow.entitlements */,
+			); path = Frameflow; sourceTree = "<group>"; };
+		F10000000000000000000004 /* FrameflowTests */ = {isa = PBXGroup; children = (
+				F1000000000000000000006F /* MediaIntakeTests.swift */,
+			); path = FrameflowTests; sourceTree = "<group>"; };
+		F10000000000000000000005 /* Products */ = {isa = PBXGroup; children = (
+				F10000000000000000000014 /* Frameflow.app */,
+				F10000000000000000000015 /* FrameflowTests.xctest */,
+			); sourceTree = "<group>"; };
+		F10000000000000000000028 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				F100000000000000000000C8 /* FrameflowApp.swift in Sources */,
+				F100000000000000000000C9 /* FrameflowTheme.swift in Sources */,
+				F100000000000000000000CA /* MediaActionButton.swift in Sources */,
+				F100000000000000000000CB /* LibraryModel.swift in Sources */,
+				F100000000000000000000CC /* LibraryView.swift in Sources */,
+				F100000000000000000000CD /* MediaFormat.swift in Sources */,
+				F100000000000000000000CE /* MediaIntake.swift in Sources */,
+				F100000000000000000000CF /* MediaPicker.swift in Sources */,
+				F100000000000000000000D0 /* PlaybackEngine.swift in Sources */,
+				F100000000000000000000D1 /* AppSettings.swift in Sources */,
+				F100000000000000000000D2 /* SettingsView.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F10000000000000000000029 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F1000000000000000000002A /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F1000000000000000000002B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F1000000000000000000002C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F1000000000000000000002D /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		F10000000000000000000032 /* Frameflow dependency */ = {isa = PBXTargetDependency; target = F1000000000000000000000A /* Frameflow */; targetProxy = F10000000000000000000033 /* Frameflow proxy */; };
+		F10000000000000000000033 /* Frameflow proxy */ = {isa = PBXContainerItemProxy; containerPortal = F10000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = F1000000000000000000000A; remoteInfo = Frameflow; };
+		F1000000000000000000000A /* Frameflow */ = {isa = PBXNativeTarget; buildConfigurationList = F1000000000000000000003C /* Frameflow configurations */; buildPhases = (
+				F10000000000000000000028 /* Sources */,
+				F10000000000000000000029 /* Frameworks */,
+				F1000000000000000000002A /* Resources */,
+			); dependencies = (
+			); name = Frameflow; productName = Frameflow; productReference = F10000000000000000000014 /* Frameflow.app */; productType = "com.apple.product-type.application"; };
+		F1000000000000000000000B /* FrameflowTests */ = {isa = PBXNativeTarget; buildConfigurationList = F1000000000000000000003D /* FrameflowTests configurations */; buildPhases = (
+				F1000000000000000000002B /* Sources */,
+				F1000000000000000000002C /* Frameworks */,
+				F1000000000000000000002D /* Resources */,
+			); dependencies = (
+				F10000000000000000000032 /* Frameflow dependency */,
+			); name = FrameflowTests; productName = FrameflowTests; productReference = F10000000000000000000015 /* FrameflowTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+		F10000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = { LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = { F1000000000000000000000B = { TestTargetID = F1000000000000000000000A; }; }; }; buildConfigurationList = F1000000000000000000003E /* Project configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = F10000000000000000000002 /* Root */; productRefGroup = F10000000000000000000005 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (
+				F1000000000000000000000A /* Frameflow */,
+				F1000000000000000000000B /* FrameflowTests */,
+			); };
+		F10000000000000000000046 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Frameflow/Frameflow.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			}; name = Debug; };
+		F10000000000000000000047 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Frameflow/Frameflow.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			}; name = Release; };
+		F1000000000000000000003C /* Frameflow configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				F10000000000000000000046 /* Debug */,
+				F10000000000000000000047 /* Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F10000000000000000000048 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Frameflow.app/Contents/MacOS/Frameflow";
+			}; name = Debug; };
+		F10000000000000000000049 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Frameflow.app/Contents/MacOS/Frameflow";
+			}; name = Release; };
+		F1000000000000000000003D /* FrameflowTests configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				F10000000000000000000048 /* Debug */,
+				F10000000000000000000049 /* Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F1000000000000000000004A /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			}; name = Debug; };
+		F1000000000000000000004B /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			}; name = Release; };
+		F1000000000000000000003E /* Project configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				F1000000000000000000004A /* Debug */,
+				F1000000000000000000004B /* Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = F10000000000000000000001 /* Project object */;
+}

@@ -4,14 +4,15 @@ import SwiftUI
 @MainActor
 struct FrameflowApp: App {
     @State private var library = LibraryModel()
+    @State private var playback = PlaybackModel()
     @State private var settings = AppSettings()
 
     var body: some Scene {
         Window("Frameflow", id: "library") {
-            LibraryView(model: library, settings: settings)
+            LibraryView(model: library, playback: playback, settings: settings)
                 .preferredColorScheme(.dark)
         }
-        .defaultSize(width: 880, height: 620)
+        .defaultSize(width: 1060, height: 680)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open File…") { open(.files) }
@@ -29,7 +30,7 @@ struct FrameflowApp: App {
 
     private func open(_ kind: MediaPicker.Kind) {
         MediaPicker.open(kind) { urls in
-            library.load(urls, includeHidden: settings.includeHiddenMedia)
+            library.load(urls, includeHidden: settings.includeHiddenMedia, openFile: playback.play)
         }
     }
 }

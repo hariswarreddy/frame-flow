@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     let model: LibraryModel
+    let playback: PlaybackModel
     let settings: AppSettings
     @State private var dropActive = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +33,7 @@ struct LibraryView: View {
                 .font(.system(size: 19, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            if case .ready = model.state { actions }
+            if showsPlayer { actions }
         }
         .frame(minHeight: 40)
     }
@@ -43,19 +44,16 @@ struct LibraryView: View {
                 .fill(FrameflowTheme.surface.gradient)
                 .accessibilityHidden(true)
 
-            switch model.state {
-            case .empty:
-                placeholder(
-                    title: "Open something to watch or listen to",
-                    message: "Drop an audio or video file, or a folder, anywhere in this window.",
-                    icon: "play.rectangle"
-                )
-            case .loading:
-                ProgressView("Finding media…")
-            case .ready(let selection):
-                mediaList(selection)
-            case .unavailable(let message):
-                placeholder(title: "No media found", message: message, icon: "exclamationmark.circle")
+            if showsPlayer {
+                HStack(spacing: 0) {
+                    PlaybackPane(playback: playback)
+                        .frame(minWidth: 330)
+                    Divider()
+                    sidebar
+                        .frame(width: 220)
+                }
+            } else {
+                emptyStage
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,6 +64,43 @@ struct LibraryView: View {
                               lineWidth: dropActive ? 2 : 1)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    private var showsPlayer: Bool {
+        if case .ready = model.state { return true }
+        return playback.item != nil
+    }
+
+    @ViewBuilder
+    private var sidebar: some View {
+        switch model.state {
+        case .ready(let selection):
+            mediaList(selection)
+        case .loading:
+            ProgressView("Finding media…")
+        case .unavailable(let message):
+            Text(message).foregroundStyle(.secondary).padding()
+        case .empty:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var emptyStage: some View {
+        switch model.state {
+        case .empty:
+            placeholder(
+                title: "Open something to watch or listen to",
+                message: "Drop an audio or video file, or a folder, anywhere in this window.",
+                icon: "play.rectangle"
+            )
+        case .loading:
+            ProgressView("Finding media…")
+        case .unavailable(let message):
+            placeholder(title: "No media found", message: message, icon: "exclamationmark.circle")
+        case .ready:
+            EmptyView()
         }
     }
 
@@ -113,10 +148,17 @@ struct LibraryView: View {
             .padding(FrameflowTheme.medium)
 
             List(selection.items) { item in
-                Label(item.name, systemImage: item.format == .audio ? "waveform" : "film")
-                    .lineLimit(1)
-                    .help(item.url.path)
-                    .listRowBackground(Color.clear)
+                Button {
+                    playback.play(item)
+                } label: {
+                    Label(item.name, systemImage: item.format == .audio ? "waveform" : "film")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(item.url.path)
+                .listRowBackground(playback.item?.id == item.id ? FrameflowTheme.accent.opacity(0.14) : Color.clear)
             }
             .scrollContentBackground(.hidden)
 
@@ -129,6 +171,6 @@ struct LibraryView: View {
     }
 
     private func load(_ urls: [URL]) {
-        model.load(urls, includeHidden: settings.includeHiddenMedia)
+        model.load(urls, includeHidden: settings.includeHiddenMedia, openFile: playback.play)
     }
 }

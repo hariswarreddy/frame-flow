@@ -14,7 +14,7 @@ final class LibraryModel {
     private(set) var state: State = .empty
     @ObservationIgnored private var intakeTask: Task<Void, Never>?
 
-    func load(_ urls: [URL], includeHidden: Bool) {
+    func load(_ urls: [URL], includeHidden: Bool, openFile: @escaping (MediaItem) -> Void) {
         guard !urls.isEmpty else { return }
         intakeTask?.cancel()
         state = .loading
@@ -29,6 +29,10 @@ final class LibraryModel {
                     self?.state = .unavailable(message)
                 } else {
                     self?.state = .ready(selection)
+                    let directURLs = Set(urls.map(\.standardizedFileURL))
+                    if let item = selection.items.first(where: { directURLs.contains($0.id) }) {
+                        openFile(item)
+                    }
                 }
             } catch is CancellationError {
                 return

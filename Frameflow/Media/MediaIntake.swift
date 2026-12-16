@@ -4,7 +4,15 @@ struct MediaItem: Identifiable, Equatable, Sendable {
     let url: URL
     let format: MediaFormat
 
-    var id: URL { url }
+    let accessURL: URL
+
+    init(url: URL, format: MediaFormat, accessURL: URL? = nil) {
+        self.url = url
+        self.format = format
+        self.accessURL = accessURL ?? url
+    }
+
+    var id: URL { url.standardizedFileURL }
     var name: String { url.lastPathComponent }
 }
 
@@ -53,11 +61,11 @@ enum MediaIntake {
                     )
                     for child in children {
                         try Task.checkCancellation()
-                        if let item = try? readItem(at: child) {
+                        if let item = try? readItem(at: child, accessURL: url) {
                             itemsByURL[item.id] = item
                         }
                     }
-                } else if let item = try readItem(at: url) {
+                } else if let item = try readItem(at: url, accessURL: url) {
                     itemsByURL[item.id] = item
                 } else {
                     skippedCount += 1
@@ -78,11 +86,11 @@ enum MediaIntake {
         return MediaSelection(items: items, skippedCount: skippedCount)
     }
 
-    private static func readItem(at url: URL) throws -> MediaItem? {
+    private static func readItem(at url: URL, accessURL: URL) throws -> MediaItem? {
         guard let format = MediaFormat(url: url),
               try url.resourceValues(forKeys: resourceKeys).isRegularFile == true else {
             return nil
         }
-        return MediaItem(url: url.standardizedFileURL, format: format)
+        return MediaItem(url: url, format: format, accessURL: accessURL)
     }
 }

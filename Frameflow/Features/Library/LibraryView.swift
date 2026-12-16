@@ -23,7 +23,7 @@ struct LibraryView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if chrome.queueVisible || playback.item == nil {
                         Rectangle().fill(FrameflowTheme.border).frame(width: 1)
-                        QueueSidebar(model: model, playback: playback, chrome: chrome)
+                        QueueSidebar(model: model, playback: playback, chrome: chrome) { open(.folder) }
                             .frame(width: 236)
                     }
                 }
@@ -34,7 +34,7 @@ struct LibraryView: View {
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 660, minHeight: 440)
         .background(FrameflowTheme.background)
-        .background(PlayerWindowBridge(window: playerWindow, chrome: chrome, playback: playback))
+        .background(PlayerWindowBridge(window: playerWindow, chrome: chrome, playback: playback, library: model))
         .overlay {
             if dropActive {
                 RoundedRectangle(cornerRadius: FrameflowTheme.corner)
@@ -49,6 +49,11 @@ struct LibraryView: View {
         }
         .onChange(of: voiceOver, initial: true) { _, value in chrome.set(.accessibility, active: value) }
         .onChange(of: playback.item?.id) { chrome.reveal() }
+        .onChange(of: playback.transport.status) { _, status in
+            if status == .ended, let next = model.nextAfterCompletion(playback.item) {
+                playback.play(next, resume: 0)
+            }
+        }
         .onChange(of: headerFocus) { _, value in chrome.set(.windowFocus, active: value != nil) }
         .dropDestination(for: URL.self) { urls, _ in
             let local = urls.filter(\.isFileURL)
@@ -109,7 +114,26 @@ struct LibraryView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(FrameflowTheme.border).frame(height: 1) }
     }
 
+    @ViewBuilder
     private var welcome: some View {
+        if let history = playback.history, !history.entries.isEmpty {
+            ScrollView {
+                VStack(spacing: 16) {
+                    welcomeActions
+                    HistorySections(history: history) { entry in
+                        model.openRecent(entry, includeHidden: settings.includeHiddenMedia) {
+                            playback.play($0, resume: $1 ?? 0)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            welcomeActions
+        }
+    }
+
+    private var welcomeActions: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 20)
 
@@ -168,92 +192,5 @@ struct LibraryView: View {
 
     private func load(_ urls: [URL]) {
         model.load(urls, includeHidden: settings.includeHiddenMedia, openFile: playback.play)
-    }
-}
-
-private struct QueueSidebar: View {
-    let model: LibraryModel
-    let playback: PlaybackModel
-    let chrome: PlayerChrome
-    @FocusState private var focusedURL: URL?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Queue")
-                    .font(.system(size: 13, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text(model.queue.count, format: .number)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("\(model.queue.count) items")
-            }
-            .padding(16)
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    ForEach(model.queue) { item in
-                        row(item)
-                    }
-                }
-                .padding(.horizontal, 8)
-            }
-
-            switch model.state {
-            case .loading:
-                ProgressView("Finding media…").controlSize(.small).padding(12)
-            case .unavailable(let message):
-                Text(message).font(.caption).foregroundStyle(.secondary).padding(12)
-            case .ready(let selection) where selection.skippedCount > 0:
-                Text("Some selected files could not be opened.")
-                    .font(.caption).foregroundStyle(.secondary).padding(12)
-            default:
-                EmptyView()
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(FrameflowTheme.surface)
-        .onChange(of: focusedURL) { _, value in chrome.set(.queueFocus, active: value != nil) }
-        .onDisappear { chrome.set(.queueFocus, active: false) }
-    }
-
-    private func row(_ item: MediaItem) -> some View {
-        let current = playback.item?.id == item.id
-        return Button {
-            if playback.item == nil { chrome.queueVisible = true }
-            if !current { playback.play(item) }
-            chrome.reveal()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: item.format == .audio ? "waveform" : "film")
-                    .font(.system(size: 12))
-                    .foregroundStyle(current ? FrameflowTheme.accent : .secondary)
-                    .frame(width: 21)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.system(size: 12, weight: current ? .semibold : .medium))
-                        .lineLimit(1).truncationMode(.middle)
-                    Text(item.format == .audio ? "Audio" : "Video")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if current {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(FrameflowTheme.accent)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(9)
-            .contentShape(Rectangle())
-            .background(current ? FrameflowTheme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
-        .focused($focusedURL, equals: item.id)
-        .help(item.url.path)
-        .accessibilityAddTraits(current ? .isSelected : [])
-        .accessibilityIdentifier("queue-\(item.name)")
     }
 }

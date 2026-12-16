@@ -1,6 +1,6 @@
 # Dependencies and licensing
 
-Frameflow uses the macOS system frameworks and a dynamically linked libmpv development library. The repository contains no third-party binaries. The Frameflow source license remains pending. This repository does not yet grant a project-wide open-source license. Select the license and add its full text before public distribution, once the intended native dependency builds have been audited.
+Frameflow uses the macOS system frameworks, libmpv and the FFmpeg libraries libavformat, libavcodec, libavutil and libswscale. Phase 4 links the FFmpeg libraries directly through the native thumbnail adapter and reads headers and libraries from `FFMPEG_PREFIX`. The repository contains no third-party binaries. The Frameflow source license remains pending. This repository does not yet grant a project-wide open-source license. Select the license and add its full text before public distribution, once the intended native dependency builds have been audited.
 
 ## libmpv development integration
 

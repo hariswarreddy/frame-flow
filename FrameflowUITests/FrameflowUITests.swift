@@ -5,6 +5,7 @@ final class FrameflowUITests: XCTestCase {
     func testCaptureWelcomeVideoAndMusic() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["FRAMEFLOW_UI_TEST_HISTORY"] = UUID().uuidString
         app.launch()
 
         let window = app.windows.firstMatch
@@ -16,8 +17,8 @@ final class FrameflowUITests: XCTestCase {
         }
         capture("01-welcome", window: window)
 
-        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL?
-            .appendingPathComponent("InterfaceFixtures", isDirectory: true))
+        let fixtures = try copyFixturesForPicker()
+        defer { try? FileManager.default.removeItem(at: fixtures) }
         app.typeKey("o", modifierFlags: [.command, .shift])
         choose(fixtures, in: app)
 
@@ -66,6 +67,112 @@ final class FrameflowUITests: XCTestCase {
         queueToggle.click()
         capture("03-music", window: window)
         XCTAssertTrue(metadataVisible, app.debugDescription)
+    }
+
+    func testNavigationHoverShortcutsAndHistory() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["FRAMEFLOW_UI_TEST_HISTORY"] = UUID().uuidString
+        app.launch()
+
+        let window = app.windows.firstMatch
+        let fixtures = try copyFixturesForPicker()
+        defer { try? FileManager.default.removeItem(at: fixtures) }
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        choose(fixtures, in: app)
+        let video = app.buttons["queue-After Dusk.mp4"]
+        XCTAssertTrue(video.waitForExistence(timeout: 6))
+        video.click()
+        let playPause = app.buttons["play-pause"]
+        expect(playPause, label: "Pause")
+
+        let timeline = app.sliders["timeline"]
+        let time = app.staticTexts["playback-current-time"]
+        let preview = app.descendants(matching: .any).matching(identifier: "timeline-preview").firstMatch
+        let beforeHover = seconds(time.value)
+        let hoverStarted = ContinuousClock.now
+        for fraction in [0.18, 0.5, 0.87] {
+            timeline.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)).hover()
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
+        let afterHover = seconds(time.value)
+        let elapsed = hoverStarted.duration(to: .now).components
+        let allowed = Int(elapsed.seconds) + 2
+        XCTAssertGreaterThanOrEqual(beforeHover, 0)
+        XCTAssertGreaterThanOrEqual(afterHover, beforeHover)
+        XCTAssertLessThanOrEqual(afterHover - beforeHover, allowed, "Hover must only allow normal playback advancement.")
+        expect(playPause, label: "Pause")
+        capture("04-timeline-preview", window: window)
+
+        app.buttons["fullscreen"].click()
+        expect(app.buttons["fullscreen"], label: "Exit Fullscreen")
+        timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).hover()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(window.frame.contains(preview.frame))
+        capture("05-fullscreen-preview", window: window)
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.22)).hover()
+        app.typeKey(.escape, modifierFlags: [])
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.22)).hover()
+        expect(app.buttons["fullscreen"], label: "Enter Fullscreen")
+
+        app.typeKey("f", modifierFlags: .command)
+        let search = app.textFields["queue-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.typeText("Dusk")
+        XCTAssertTrue(video.exists)
+        XCTAssertFalse(app.buttons["queue-Golden Hour.mp3"].exists)
+        expect(playPause, label: "Pause")
+        search.typeKey("a", modifierFlags: .command)
+        search.typeKey(.delete, modifierFlags: [])
+        capture("06-media-queue", window: window)
+        app.typeKey("b", modifierFlags: .command)
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.40)).click()
+        app.typeKey("k", modifierFlags: [])
+        expect(playPause, label: "Play")
+        app.typeKey("4", modifierFlags: [])
+        let sought = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let value = MainActor.assumeIsolated { self.seconds(time.value) }
+            return value >= 13 && value <= 15
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [sought], timeout: 5), .completed,
+                       "Position after pressing 4: \(String(describing: time.value))")
+        app.terminate()
+
+        app.launch()
+        let resume = app.descendants(matching: .any).matching(identifier: "continue-After Dusk.mp4").firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 7), app.debugDescription)
+        capture("07-playback-history", window: app.windows.firstMatch)
+        resume.click()
+        expect(app.buttons["play-pause"], label: "Pause")
+        XCTAssertGreaterThanOrEqual(seconds(app.staticTexts["playback-current-time"].value), 13)
+
+        let reopenedWindow = app.windows.firstMatch
+        reopenedWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.3)).click()
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["music-title"].waitForExistence(timeout: 5))
+        app.typeKey("m", modifierFlags: [])
+        expect(app.buttons["mute"], label: "Unmute")
+        app.typeKey(.leftArrow, modifierFlags: .command)
+        expect(app.buttons["play-pause"], label: "Pause")
+        XCTAssertFalse(app.staticTexts["music-title"].exists)
+    }
+
+    private func seconds(_ value: Any?) -> Int {
+        guard let text = value as? String else { return -1 }
+        let parts = text.split(separator: ":")
+        guard parts.count >= 2 else { return -1 }
+        let digits = parts.compactMap { Int($0) }
+        guard digits.count == parts.count else { return -1 }
+        return digits.reduce(0) { $0 * 60 + $1 }
+    }
+
+    private func copyFixturesForPicker() throws -> URL {
+        let source = try XCTUnwrap(Bundle(for: Self.self).resourceURL?
+            .appendingPathComponent("InterfaceFixtures", isDirectory: true))
+        let target = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FrameflowTest-" + UUID().uuidString.prefix(8), isDirectory: true)
+        try FileManager.default.copyItem(at: source, to: target)
+        return target
     }
 
     private func choose(_ url: URL, in app: XCUIApplication) {

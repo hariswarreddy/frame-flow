@@ -10,6 +10,8 @@ struct PlayerTransport: Equatable {
     var tracks: [PlaybackTrack] = []
     var audioTrack: Int64?
     var subtitleTrack: Int64?
+    var subtitleDelay = 0.0
+    var subtitleScale = 1.0
 
     var active: Bool { status == .playing || status == .paused }
     var playing: Bool { status == .playing }
@@ -25,6 +27,8 @@ struct PlayerTransport: Equatable {
         tracks = snapshot.tracks
         audioTrack = snapshot.audioTrack
         subtitleTrack = snapshot.subtitleTrack
+        subtitleDelay = snapshot.subtitleDelay
+        subtitleScale = snapshot.subtitleScale
     }
 }
 
@@ -43,10 +47,17 @@ final class PlaybackModel {
     @ObservationIgnored private var observation: Task<Void, Never>?
     @ObservationIgnored private var metadataTask: Task<Void, Never>?
     @ObservationIgnored private var rateBeforeHold: Double?
+    @ObservationIgnored private var historyTask: Task<Void, Never>?
+    @ObservationIgnored private var currentRecord: HistoryEntry?
+    @ObservationIgnored private var lastCheckpoint: ContinuousClock.Instant?
+    @ObservationIgnored private var historyPublished = false
+    @ObservationIgnored private var previousSubtitle: Int64?
     let engine: MPVPlaybackEngine
+    let history: PlaybackHistory?
 
-    init(engine: MPVPlaybackEngine = MPVPlaybackEngine()) {
+    init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil) {
         self.engine = engine
+        self.history = history
         let snapshots = engine.snapshots
         observation = Task { [weak self] in
             for await snapshot in snapshots {
@@ -58,6 +69,7 @@ final class PlaybackModel {
     deinit {
         observation?.cancel()
         metadataTask?.cancel()
+        historyTask?.cancel()
         engine.shutdown()
     }
 
@@ -65,9 +77,29 @@ final class PlaybackModel {
         item?.format == .video && transport.hasVideo && transport.active
     }
 
-    func play(_ item: MediaItem) {
+    func play(_ item: MediaItem) { play(item, resume: nil) }
+
+    func play(_ item: MediaItem, resume: Double?) {
         endRateHold()
+        checkpoint(force: true)
+        historyTask?.cancel()
+        currentRecord = nil
+        lastCheckpoint = nil
+        historyPublished = false
+        previousSubtitle = nil
         self.item = item
+        let start = resume ?? history?.entry(for: item.id)?.resumePosition
+        transport.status = .loading
+        timeline = PlayerTimeline(position: start ?? 0)
+        if let history {
+            historyTask = Task { [weak self] in
+                await history.waitUntilReady()
+                guard var record = await history.prepare(item), !Task.isCancelled, let self else { return }
+                record.position = start ?? 0
+                currentRecord = record
+                if transport.active || transport.status == .ended { checkpoint(force: true) }
+            }
+        }
         media = MediaPresentation()
         let worker = Task.detached(priority: .utility) { await MediaPresentation.load(item) }
         metadataTask?.cancel()
@@ -80,7 +112,7 @@ final class PlaybackModel {
             guard !Task.isCancelled else { return }
             self?.media = presentation
         }
-        engine.load(item)
+        engine.load(item, start: start)
     }
 
     func togglePlayback() {
@@ -98,11 +130,11 @@ final class PlaybackModel {
 
     func seek(by seconds: Double) {
         guard transport.active else { return }
-        engine.seek(to: timeline.position + seconds)
+        engine.seekRelative(seconds)
     }
 
     func adjustVolume(by amount: Double) {
-        engine.setVolume(transport.volume + amount)
+        engine.adjustVolume(by: amount)
     }
 
     func toggleMute() { engine.setMuted(!transport.muted) }
@@ -119,16 +151,74 @@ final class PlaybackModel {
         return true
     }
 
-    func endRateHold() {
-        guard let rate = rateBeforeHold else { return }
+    @discardableResult
+    func endRateHold() -> Double? {
+        guard let rate = rateBeforeHold else { return nil }
         rateBeforeHold = nil
         engine.setSpeed(rate)
+        return rate
+    }
+
+    var presentationAllowsAudioPicker: Bool {
+        transport.active && transport.tracks.contains { $0.kind == .audio }
+    }
+
+    func stop() {
+        checkpoint(force: true)
+        engine.stop()
+    }
+
+    func cycleAudio() -> String? {
+        let tracks = transport.tracks.filter { $0.kind == .audio }
+        guard transport.active, !tracks.isEmpty else { return nil }
+        let index = tracks.firstIndex { $0.id == transport.audioTrack }.map { ($0 + 1) % tracks.count } ?? 0
+        engine.selectTrack(tracks[index].id, kind: .audio)
+        return tracks[index].title
+    }
+
+    func changeSubtitles(cycle: Bool) -> String? {
+        let tracks = transport.tracks.filter { $0.kind == .subtitle }
+        guard transport.active, !tracks.isEmpty else { return nil }
+        if !cycle, let selected = transport.subtitleTrack {
+            previousSubtitle = selected
+            engine.selectTrack(nil, kind: .subtitle)
+            return "Subtitles Off"
+        }
+        let next = cycle
+            ? tracks.firstIndex { $0.id == transport.subtitleTrack }.map { ($0 + 1) % tracks.count } ?? 0
+            : tracks.firstIndex { $0.id == previousSubtitle } ?? 0
+        previousSubtitle = tracks[next].id
+        engine.selectTrack(tracks[next].id, kind: .subtitle)
+        return "Subtitles: \(tracks[next].title)"
+    }
+
+    func checkpoint(force: Bool = false) {
+        guard let history, var record = currentRecord, item?.id == record.id,
+              transport.active || transport.status == .ended || transport.status == .stopped else { return }
+        if historyPublished, history.entry(for: record.id)?.opened != record.opened {
+            currentRecord = nil
+            return
+        }
+        let now = ContinuousClock.Instant.now
+        if !force, let lastCheckpoint, lastCheckpoint.duration(to: now) < .seconds(10) { return }
+        if transport.status != .stopped {
+            record.position = timeline.position
+            record.duration = timeline.duration ?? record.duration
+            record.completed = transport.status == .ended
+        }
+        lastCheckpoint = now
+        historyPublished = true
+        currentRecord = record
+        history.save(record)
     }
 
     private func apply(_ snapshot: PlaybackSnapshot) {
+        if let item, snapshot.mediaURL != item.id { return }
+        let was = transport.status
         let nextTransport = PlayerTransport(snapshot)
         if nextTransport != transport { transport = nextTransport }
         let nextTimeline = PlayerTimeline(position: snapshot.position, duration: snapshot.duration)
-        if nextTimeline != timeline { timeline = nextTimeline }
+        if nextTimeline != timeline, snapshot.status != .loading { timeline = nextTimeline }
+        if currentRecord != nil { checkpoint(force: !historyPublished || (was != snapshot.status && snapshot.status != .playing)) }
     }
 }

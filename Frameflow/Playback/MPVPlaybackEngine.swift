@@ -16,8 +16,11 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     private var requestedID: Int64?
     private var startedID: Int64?
     private var grants: [Int64: URL] = [:]
+    private var subtitleGrants: [Int64: [URL]] = [:]
     private var positionUpdatePending = false
     private var playbackReady = false
+    private var seekInFlight = false
+    private var pendingFrameSteps = 0
 
     init() {
         (snapshots, stream) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -32,8 +35,67 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         queue.async { self.tearDown() }
     }
 
-    func load(_ item: MediaItem) {
-        queue.async { self.open(item) }
+    func load(_ item: MediaItem) { load(item, start: nil) }
+
+    func load(_ item: MediaItem, start: Double?) {
+        queue.async { self.open(item, start: start) }
+    }
+
+    func seekRelative(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        queue.async {
+            guard self.playbackReady, let handle = self.handle else { return }
+            self.pendingFrameSteps = 0
+            if Self.command(handle, ["seek", String(seconds), "relative+exact"]) >= 0 { self.seekInFlight = true }
+        }
+    }
+
+    func stepFrame(backward: Bool) {
+        queue.async {
+            guard self.playbackReady, self.snapshot.status == .paused,
+                  self.snapshot.hasVideo, let handle = self.handle else { return }
+            self.pendingFrameSteps = max(-12, min(12, self.pendingFrameSteps + (backward ? -1 : 1)))
+            self.serviceFrameSteps(handle)
+        }
+    }
+
+    private func serviceFrameSteps(_ handle: OpaquePointer) {
+        guard !seekInFlight, pendingFrameSteps != 0 else { return }
+        guard playbackReady, snapshot.status == .paused else {
+            pendingFrameSteps = 0
+            return
+        }
+        let count = pendingFrameSteps
+        pendingFrameSteps = 0
+        if Self.command(handle, ["frame-step", String(count), "seek"]) >= 0 { seekInFlight = true }
+    }
+
+    func adjustVolume(by value: Double) { adjust("volume", by: value, in: 0...100) }
+    func adjustSubtitleDelay(by value: Double) { adjust("sub-delay", by: value, in: -60...60) }
+    func adjustSubtitleScale(by value: Double) { adjust("sub-scale", by: value, in: 0.25...4) }
+
+    private func adjust(_ name: String, by value: Double, in limits: ClosedRange<Double>) {
+        queue.async {
+            guard let handle = self.handle, let current = Self.number(handle, name) else { return }
+            var next = min(limits.upperBound, max(limits.lowerBound, current + value))
+            _ = mpv_set_property(handle, name, MPV_FORMAT_DOUBLE, &next)
+        }
+    }
+
+    func loadSubtitle(_ url: URL, completion: @escaping @Sendable (Bool) -> Void) {
+        queue.async {
+            guard url.isFileURL, self.playbackReady, let handle = self.handle, let id = self.requestedID else {
+                completion(false)
+                return
+            }
+            let granted = url.startAccessingSecurityScopedResource()
+            let success = Self.command(handle, ["sub-add", url.path, "select"]) >= 0
+            if granted {
+                if success { self.subtitleGrants[id, default: []].append(url) }
+                else { url.stopAccessingSecurityScopedResource() }
+            }
+            completion(success)
+        }
     }
 
     func replay() {
@@ -54,7 +116,8 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         queue.async {
             guard self.playbackReady, let handle = self.handle else { return }
             let target = max(0, min(position, self.snapshot.duration ?? position))
-            _ = Self.command(handle, ["seek", String(target), "absolute+exact"])
+            self.pendingFrameSteps = 0
+            if Self.command(handle, ["seek", String(target), "absolute+exact"]) >= 0 { self.seekInFlight = true }
         }
     }
 
@@ -100,6 +163,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                     hardwareDecoder: handle.flatMap { Self.string($0, "hwdec-current") },
                     pitchCorrection: handle.flatMap { Self.flag($0, "audio-pitch-correction") },
                     audioOutput: handle.flatMap { Self.string($0, "current-ao") },
+                    position: handle.flatMap { Self.number($0, "time-pos") },
                     videoDrops: handle.flatMap { Self.integer($0, "frame-drop-count") },
                     decoderDrops: handle.flatMap { Self.integer($0, "decoder-frame-drop-count") },
                     presentedFrames: self.surface.presentedFrames
@@ -139,13 +203,13 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
         for (index, property) in [
             "time-pos", "duration", "pause", "speed", "volume", "mute",
-            "track-list", "vid", "seeking", "idle-active"
+            "track-list", "vid", "seeking", "idle-active", "sub-delay", "sub-scale"
         ].enumerated() {
             _ = mpv_observe_property(handle, UInt64(index), property, MPV_FORMAT_NONE)
         }
     }
 
-    private func open(_ item: MediaItem) {
+    private func open(_ item: MediaItem, start: Double? = nil) {
         guard let handle else {
             if case .failed = snapshot.status { return }
             fail("The playback engine is unavailable.")
@@ -156,6 +220,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         requestedID = nil
         resetMedia()
         self.item = item
+        snapshot.mediaURL = item.id
 
         guard item.url.isFileURL, item.accessURL.isFileURL else {
             fail("Choose a local audio or video file.")
@@ -165,8 +230,10 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         let hasGrant = item.accessURL.startAccessingSecurityScopedResource()
         do {
             try MPVFailure.check(mpv_set_property_string(handle, "pause", "no"))
+            var options = "aid=auto,sid=auto"
+            if let start, start.isFinite, start > 0 { options += ",start=\(start)" }
             try MPVFailure.check(Self.command(handle, [
-                "loadfile", item.url.path, "replace", "-1", "aid=auto,sid=auto"
+                "loadfile", item.url.path, "replace", "-1", options
             ]))
             guard let id = Self.integer(handle, "playlist/0/id") else {
                 _ = Self.command(handle, ["stop"])
@@ -189,13 +256,20 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
             switch event.event_id {
             case MPV_EVENT_START_FILE:
                 startedID = event.data?.assumingMemoryBound(to: mpv_event_start_file.self).pointee.playlist_entry_id
-                for id in Array(grants.keys) where id != startedID && id != requestedID {
+                for id in Set(grants.keys).union(subtitleGrants.keys) where id != startedID && id != requestedID {
                     releaseGrant(id)
                 }
             case MPV_EVENT_FILE_LOADED:
                 if startedID != nil, startedID == requestedID {
                     playbackReady = true
                     readMediaProperties(handle)
+                }
+            case MPV_EVENT_PLAYBACK_RESTART:
+                seekInFlight = false
+                if playbackReady {
+                    snapshot.position = Self.number(handle, "time-pos") ?? snapshot.position
+                    snapshot.seeking = Self.flag(handle, "seeking") ?? false
+                    serviceFrameSteps(handle)
                 }
             case MPV_EVENT_END_FILE:
                 if let end = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee {
@@ -242,11 +316,15 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
             snapshot.speed = Self.number(handle, property) ?? snapshot.speed
         case "volume":
             snapshot.volume = Self.number(handle, property) ?? snapshot.volume
+        case "sub-delay":
+            snapshot.subtitleDelay = Self.number(handle, property) ?? snapshot.subtitleDelay
+        case "sub-scale":
+            snapshot.subtitleScale = Self.number(handle, property) ?? snapshot.subtitleScale
         case "mute":
             snapshot.muted = Self.flag(handle, property) ?? snapshot.muted
         case "idle-active":
             if requestedID == nil, Self.flag(handle, property) == true {
-                for id in Array(grants.keys) { releaseGrant(id) }
+                for id in Set(grants.keys).union(subtitleGrants.keys) { releaseGrant(id) }
             }
         default:
             guard playbackReady else { return }
@@ -333,6 +411,8 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
     private func resetMedia() {
         playbackReady = false
+        seekInFlight = false
+        pendingFrameSteps = 0
         snapshot.position = 0
         snapshot.duration = nil
         snapshot.hasVideo = false
@@ -356,6 +436,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
     private func releaseGrant(_ id: Int64) {
         grants.removeValue(forKey: id)?.stopAccessingSecurityScopedResource()
+        for url in subtitleGrants.removeValue(forKey: id) ?? [] { url.stopAccessingSecurityScopedResource() }
     }
 
     private func tearDown() {
@@ -368,7 +449,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         wake.source.cancel()
         surface.shutdown()
         mpv_terminate_destroy(handle)
-        for id in Array(grants.keys) { releaseGrant(id) }
+        for id in Set(grants.keys).union(subtitleGrants.keys) { releaseGrant(id) }
         stream.finish()
     }
 

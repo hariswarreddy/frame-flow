@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 struct PlayerTransport: Equatable {
     var status: PlaybackSnapshot.Status = .idle
@@ -51,6 +52,8 @@ final class PlaybackModel {
     @ObservationIgnored private var currentRecord: HistoryEntry?
     @ObservationIgnored private var lastCheckpoint: ContinuousClock.Instant?
     @ObservationIgnored private var historyPublished = false
+    @ObservationIgnored private var reportedPlayback = false
+    private static let logger = Logger(subsystem: "app.frameflow.player", category: "Playback")
     @ObservationIgnored private var previousSubtitle: Int64?
     let engine: MPVPlaybackEngine
     let history: PlaybackHistory?
@@ -88,6 +91,7 @@ final class PlaybackModel {
         currentRecord = nil
         lastCheckpoint = nil
         historyPublished = false
+        reportedPlayback = false
         previousSubtitle = nil
         self.item = item
         let start = resume ?? history?.entry(for: item.id)?.resumePosition
@@ -222,6 +226,10 @@ final class PlaybackModel {
         if nextTransport != transport { transport = nextTransport }
         let nextTimeline = PlayerTimeline(position: snapshot.position, duration: snapshot.duration)
         if nextTimeline != timeline, snapshot.status != .loading { timeline = nextTimeline }
+        if !reportedPlayback, snapshot.status == .playing, snapshot.position > 0.15 {
+            reportedPlayback = true
+            Self.logger.notice("Local media playback advanced")
+        }
         if currentRecord != nil { checkpoint(force: !historyPublished || (was != snapshot.status && snapshot.status != .playing)) }
     }
 }

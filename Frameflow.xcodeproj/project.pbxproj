@@ -116,6 +116,8 @@
 		F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000006F /* MediaIntakeTests.swift */; };
 		F10000000000000000000014 /* Frameflow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Frameflow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000015 /* FrameflowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FrameflowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000000000000000000301 /* Frameflow.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = Frameflow.icns; path = Resources/Frameflow.icns; sourceTree = "<group>"; };
+		F10000000000000000000302 /* Frameflow.icns in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000301 /* Frameflow.icns */; };
 		F10000000000000000000016 /* Frameflow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Frameflow.entitlements; sourceTree = "<group>"; };
 		F1000000000000000000001E /* App */ = {isa = PBXGroup; children = (
 				F10000000000000000000064 /* FrameflowApp.swift */,
@@ -174,6 +176,7 @@
 				F10000000000000000000022 /* Playback */,
 				F10000000000000000000023 /* Settings */,
 				F10000000000000000000016 /* Frameflow.entitlements */,
+				F10000000000000000000301 /* Frameflow.icns */,
 			); path = Frameflow; sourceTree = "<group>"; };
 		F10000000000000000000004 /* FrameflowTests */ = {isa = PBXGroup; children = (
 				F1000000000000000000006F /* MediaIntakeTests.swift */,
@@ -226,6 +229,7 @@
 		F10000000000000000000029 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
 			); runOnlyForDeploymentPostprocessing = 0; };
 		F1000000000000000000002A /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+				F10000000000000000000302 /* Frameflow.icns in Resources */,
 			); runOnlyForDeploymentPostprocessing = 0; };
 		F1000000000000000000002B /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
 				F100000000000000000000D3 /* MediaIntakeTests.swift in Sources */,
@@ -271,6 +275,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frameflow/Resources/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -289,6 +294,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frameflow/Resources/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				PRODUCT_BUNDLE_IDENTIFIER = app.frameflow.player;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -1,0 +1,65 @@
+name: Build release candidate
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native build inputs
+        run: |
+          brew install mpv ffmpeg
+          brew list --versions mpv ffmpeg
+      - name: Build and package
+        shell: bash
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          FRAMEFLOW_SIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          FRAMEFLOW_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          FRAMEFLOW_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          secrets_dir=$(mktemp -d)
+          trap 'if [[ -e "$secrets_dir/signing.keychain-db" ]]; then security delete-keychain "$secrets_dir/signing.keychain-db"; fi; rm -rf "$secrets_dir"' EXIT
+          if [[ -n "$CERTIFICATE$FRAMEFLOW_SIGN_IDENTITY" ]]; then
+            : "${CERTIFICATE:?}" "${FRAMEFLOW_SIGN_IDENTITY:?}"
+            keychain="$secrets_dir/signing.keychain-db"
+            password=$(openssl rand -hex 24)
+            printf '%s' "$CERTIFICATE" | base64 -D > "$secrets_dir/cert.p12"
+            security create-keychain -p "$password" "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security list-keychains -d user -s "$keychain"
+            security import "$secrets_dir/cert.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          fi
+          if [[ -n "$NOTARY_KEY" ]]; then
+            umask 077
+            export FRAMEFLOW_NOTARY_KEY="$secrets_dir/notary.p8"
+            printf '%s' "$NOTARY_KEY" | base64 -D > "$FRAMEFLOW_NOTARY_KEY"
+            umask 022
+          fi
+          scripts/build-release.sh dist
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/Frameflow.app/Contents/Info.plist)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Version tag does not match app version $version" >&2
+            exit 1
+          fi
+          scripts/package-dmg.sh dist
+      - name: Retain license inventory and checksum for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frameflow-release-review
+          path: |
+            dist/Frameflow.app/Contents/Resources/Licenses
+            dist/*.dmg.sha256
+          if-no-files-found: error

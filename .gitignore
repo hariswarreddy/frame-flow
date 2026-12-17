@@ -7,3 +7,4 @@ xcuserdata/
 *.xcresult/
 *.xcarchive/
 *.dmg
+dist/

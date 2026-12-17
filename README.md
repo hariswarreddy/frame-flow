@@ -7,7 +7,7 @@ Frameflow is a native, offline macOS video and music player in development. It p
 Use Xcode with Swift 6 and a macOS 14 or newer SDK. Install libmpv for development:
 
 ```sh
-brew install mpv
+brew install mpv ffmpeg
 ```
 
 The Xcode target defaults to the standard Homebrew prefix for its architecture. For a custom build, set `MPV_PREFIX=/path/to/prefix` with `include/mpv` and `lib/libmpv.dylib` underneath it. Set `FFMPEG_PREFIX` for a custom FFmpeg installation with libavformat, libavcodec, libavutil, and libswscale. The tests use the FFmpeg executable with `libx264` to generate local fixtures. Set `FRAMEFLOW_FFMPEG` to an alternate executable when building the test target if needed.
@@ -26,11 +26,15 @@ xcodebuild -project Frameflow.xcodeproj -scheme Frameflow \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
 ```
 
-The local app uses ad hoc signing. The app code targets macOS 14, but the tested Homebrew libmpv bottle was built for macOS 27.2. The effective runtime floor is determined by the linked libraries. See the [dependency strategy](docs/dependencies-and-licensing.md) for the future bundle layout.
+## Standalone release candidate
+
+Use the Apple Silicon release scripts to build the app, DMG and SHA-256 file. The packaged app includes its playback libraries. The effective macOS minimum is recorded in the packaged app's Info.plist. See the [build and install guide](docs/release.md).
+
+Frameflow is licensed under [GPL-3.0-or-later](LICENSE). The candidate contains its dependency inventory and installed notices. See the [third-party notices](THIRD_PARTY_NOTICES.md) and [source distribution requirements](docs/dependencies-and-licensing.md).
 
 ## Open media
 
-Use **Open File** (⌘O) or **Open Folder** (⇧⌘O), or drag local files and folders into the window. Folder selection lists recognized audio and video files directly inside the folder. Use **Frameflow → Settings** (⌘,) to include hidden files in future folder scans.
+Use **Open File** (⌘O) or **Open Folder** (⇧⌘O), drag local files and folders into the window, or choose **Open With → Frameflow** in Finder after installing the app. Folder selection lists recognized audio and video files directly inside the folder. Use **Frameflow → Settings** (⌘,) to include hidden files in future folder scans.
 
 Opening a file starts playback and attempts to list supported media from its parent folder. macOS grants access to the file chosen in the picker. If it restricts access to the rest of the folder, use **Open Folder** to authorize that folder. The queue can filter by filename or media type, sort by name, date or known duration, shuffle, repeat and autoplay. Collapse it from the title bar to give the video more space.
 

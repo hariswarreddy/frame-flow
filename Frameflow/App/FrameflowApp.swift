@@ -8,12 +8,19 @@ struct FrameflowApp: App {
     @State private var settings = AppSettings()
     @State private var chrome = PlayerChrome()
     @State private var playerWindow = PlayerWindow()
+    @NSApplicationDelegateAdaptor(MediaOpenDelegate.self) private var mediaOpen
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("Frameflow", id: "library") {
             LibraryView(model: library, playback: playback, settings: settings, chrome: chrome, playerWindow: playerWindow)
                 .preferredColorScheme(.dark)
+                .onAppear {
+                    mediaOpen.connect { urls in
+                        openWindow(id: "library")
+                        load(urls)
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                     playback.checkpoint(force: true)
                 }
@@ -97,8 +104,33 @@ struct FrameflowApp: App {
     }
 
     private func open(_ kind: MediaPicker.Kind) {
-        MediaPicker.open(kind) { urls in
-            library.load(urls, includeHidden: settings.includeHiddenMedia, openFile: playback.play)
+        MediaPicker.open(kind, completion: load)
+    }
+
+    private func load(_ urls: [URL]) {
+        library.load(urls, includeHidden: settings.includeHiddenMedia, openFile: playback.play)
+    }
+}
+
+@MainActor
+private final class MediaOpenDelegate: NSObject, NSApplicationDelegate {
+    private var pending: [URL] = []
+    private var handler: (([URL]) -> Void)?
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
+        if let handler {
+            handler(files)
+        } else {
+            pending.append(contentsOf: files)
         }
+    }
+
+    func connect(_ handler: @escaping ([URL]) -> Void) {
+        self.handler = handler
+        let files = pending
+        pending.removeAll()
+        if !files.isEmpty { handler(files) }
     }
 }

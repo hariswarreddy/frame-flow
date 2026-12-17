@@ -57,12 +57,15 @@ struct SettingsView: View {
                 }
                 Toggle("Resume unfinished videos", isOn: $settings.resumePlayback)
                 Toggle("Autoplay the next item", isOn: $settings.autoplay)
+                Toggle("Keep display awake during video playback", isOn: $settings.keepDisplayAwake)
             }
             Section("Controls") {
                 Picker("Hide Controls After", selection: $settings.controlTimeout) {
                     ForEach(ControlTimeout.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle("Hide the pointer when controls are hidden", isOn: $settings.hideCursor)
+                Button("Reset Control Position") { settings.controlPosition = AppSettings.defaultControlPosition }
+                    .disabled(settings.controlPosition == AppSettings.defaultControlPosition)
             }
         }
         .formStyle(.grouped)

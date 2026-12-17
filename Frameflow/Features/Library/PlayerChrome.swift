@@ -9,7 +9,7 @@ final class PlayerChrome {
     }
 
     enum Interaction: Hashable {
-        case search, timeline, timelineFocus, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
+        case search, timeline, timelineFocus, panelDrag, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
     }
 
     private(set) var visible = true
@@ -55,7 +55,7 @@ final class PlayerChrome {
 
     var capturesKeys: Bool {
         popover != nil || !interactions.isDisjoint(with: [
-            .focus, .windowFocus, .queueFocus, .search, .timeline, .timelineFocus, .volume, .menu
+            .focus, .windowFocus, .queueFocus, .search, .timeline, .timelineFocus, .panelDrag, .volume, .menu
         ])
     }
 

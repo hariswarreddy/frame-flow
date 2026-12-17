@@ -34,6 +34,7 @@ struct FrameflowApp: App {
                     playback.checkpoint(force: true)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    playback.releasePowerForTermination()
                     playback.checkpoint(force: true)
                     playback.history?.flush()
                     playback.audioStudio.persist()

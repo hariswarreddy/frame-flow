@@ -20,7 +20,7 @@ struct LibraryView: View {
             if playback.item == nil && !chrome.fullscreen { titleBar }
             if playback.item != nil || !model.queue.isEmpty {
                 HStack(spacing: 0) {
-                    PlaybackPane(playback: playback, library: model, chrome: chrome, window: playerWindow)
+                    PlaybackPane(playback: playback, library: model, chrome: chrome, window: playerWindow, settings: settings)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if chrome.queueVisible || playback.item == nil {
                         Rectangle().fill(FrameflowTheme.border).frame(width: 1)
@@ -61,6 +61,7 @@ struct LibraryView: View {
         .onChange(of: settings.controlTimeout) { _, value in
             chrome.configure(delay: value.delay, hidesCursor: settings.hideCursor)
         }
+        .onChange(of: settings.keepDisplayAwake) { playback.refreshPowerAssertion() }
         .onChange(of: settings.hideCursor) { _, value in
             chrome.configure(delay: settings.controlTimeout.delay, hidesCursor: value)
         }

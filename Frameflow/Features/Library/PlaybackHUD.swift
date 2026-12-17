@@ -1,8 +1,62 @@
 import SwiftUI
 
-struct PlaybackHUD: View {
+struct FloatingPlaybackHUD: View {
+    let playback: PlaybackModel
+    let library: LibraryModel
+    let chrome: PlayerChrome
+    let window: PlayerWindow
+    let settings: AppSettings
+    let preview: TimelinePreview
+
+    @State private var panelHeight: CGFloat = 100
+    @GestureState private var translation: CGSize?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let margin = 14.0
+            let available = max(1, geometry.size.width - 2 * margin)
+            let preferred = max(380, geometry.size.width * 0.9)
+            let width = min(690, min(available, preferred))
+            let top = chrome.fullscreen ? margin : 44
+            let travel = CGSize(width: available - width,
+                                height: max(0, geometry.size.height - panelHeight - top - margin))
+            let position = settings.controlPosition
+
+            PlaybackHUD(playback: playback, library: library, chrome: chrome, window: window,
+                        compact: width < 590, preview: preview, drag: drag(travel: travel, position: position))
+                .frame(width: width)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+                .position(
+                    x: margin + width / 2 + offset(position.x, by: translation?.width ?? 0, limit: travel.width),
+                    y: top + panelHeight / 2 + offset(position.y, by: translation?.height ?? 0, limit: travel.height)
+                )
+        }
+        .onChange(of: translation != nil) { _, dragging in
+            chrome.set(.panelDrag, active: dragging)
+            if dragging { preview.hide() }
+        }
+        .onDisappear { chrome.set(.panelDrag, active: false) }
+    }
+
+    private func offset(_ fraction: CGFloat, by delta: CGFloat, limit: CGFloat) -> CGFloat {
+        min(limit, max(0, fraction * limit + delta))
+    }
+
+    private func drag(travel: CGSize, position: CGPoint) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named("timeline-stage"))
+            .updating($translation) { event, translation, _ in translation = event.translation }
+            .onEnded { event in
+                let x = offset(position.x, by: event.translation.width, limit: travel.width)
+                let y = offset(position.y, by: event.translation.height, limit: travel.height)
+                settings.controlPosition = CGPoint(x: travel.width > 0 ? x / travel.width : position.x,
+                                                   y: travel.height > 0 ? y / travel.height : position.y)
+            }
+    }
+}
+
+private struct PlaybackHUD<PanelDrag: Gesture>: View {
     private enum Focus: Hashable {
-        case previous, rewind, play, forward, next, stop, mute, volume, rate, audio, studio, subtitles, fullscreen
+        case previous, rewind, play, forward, next, stop, mute, volume, rate, audio, studio, subtitles, settings, queue, fullscreen
     }
 
     let playback: PlaybackModel
@@ -11,6 +65,7 @@ struct PlaybackHUD: View {
     let window: PlayerWindow
     let compact: Bool
     let preview: TimelinePreview
+    let drag: PanelDrag
 
     @Environment(\.openWindow) private var openWindow
     @FocusState private var focus: Focus?
@@ -19,21 +74,37 @@ struct PlaybackHUD: View {
     private var transport: PlayerTransport { playback.transport }
 
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6) {
+            Capsule()
+                .fill(.white.opacity(0.27))
+                .frame(width: 28, height: 3)
+                .frame(maxWidth: .infinity)
+                .frame(height: 12)
+                .contentShape(Rectangle())
+                .gesture(drag)
+                .accessibilityHidden(true)
+
             PlaybackTimelineBar(playback: playback, chrome: chrome, preview: preview)
 
-            let layout = compact ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                transportButtons
-                if !compact { Spacer(minLength: 6) }
-                options
+            if compact {
+                transportButtons.frame(maxWidth: .infinity)
+                sideControls
+            } else {
+                ZStack {
+                    sideControls
+                    transportButtons
+                }
             }
-            .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 13)
-        .padding(.vertical, 8)
-        .background(FrameflowTheme.surface.opacity(0.97), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border) }
+        .padding(.bottom, 8)
+        .background {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(FrameflowTheme.surface.opacity(0.97))
+                .gesture(drag)
+                .accessibilityHidden(true)
+        }
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border).allowsHitTesting(false) }
         .onChange(of: focus) { _, value in chrome.set(.focus, active: value != nil) }
         .onDisappear {
             chrome.set(.focus, active: false)
@@ -43,15 +114,8 @@ struct PlaybackHUD: View {
     }
 
     private var transportButtons: some View {
-        HStack(spacing: 4) {
-            let previous = library.neighbor(of: playback.item, offset: -1)
-            let next = library.neighbor(of: playback.item, offset: 1)
-            icon("Previous Media", "backward.end.fill", focus: .previous, id: "previous") {
-                if let previous { playback.play(previous) }
-            }
-            .disabled(previous == nil)
-
-            icon("Back \(playback.seekInterval) Seconds", "gobackward", focus: .rewind, id: "seek-back") { playback.seek(by: -Double(playback.seekInterval)) }
+        HStack(spacing: 6) {
+            icon("Back 10 Seconds", "gobackward.10", focus: .rewind, id: "seek-back") { playback.seek(by: -10) }
                 .disabled(!transport.active)
 
             let play = switch transport.status {
@@ -64,28 +128,48 @@ struct PlaybackHUD: View {
             icon(play.0, play.1, focus: .play, id: "play-pause", primary: true, action: playback.togglePlayback)
                 .disabled(transport.status == .loading || transport.status == .idle)
 
-            icon("Forward \(playback.seekInterval) Seconds", "goforward", focus: .forward, id: "seek-forward") { playback.seek(by: Double(playback.seekInterval)) }
+            icon("Forward 10 Seconds", "goforward.10", focus: .forward, id: "seek-forward") { playback.seek(by: 10) }
                 .disabled(!transport.active)
+        }
+        .fixedSize()
+    }
 
-            icon("Next Media", "forward.end.fill", focus: .next, id: "next") {
-                if let next { playback.play(next) }
+    private var sideControls: some View {
+        HStack(spacing: 0) {
+            leftControls
+            Spacer(minLength: 0)
+            rightControls
+        }
+    }
+
+    private var leftControls: some View {
+        HStack(spacing: 4) {
+            icon(transport.muted ? "Unmute" : "Mute", transport.muted ? "speaker.slash" : "speaker.wave.2",
+                 focus: .mute, id: "mute", action: playback.toggleMute)
+            volume
+            icon("Audio Studio", "slider.horizontal.3", focus: .studio, id: "audio-studio") {
+                openWindow(id: "audio-studio")
             }
-            .disabled(next == nil)
-
+            if !compact {
+                let previous = library.neighbor(of: playback.item, offset: -1)
+                let next = library.neighbor(of: playback.item, offset: 1)
+                icon("Previous Media", "backward.end.fill", focus: .previous, id: "previous") {
+                    if let previous { playback.play(previous) }
+                }
+                .disabled(previous == nil)
+                icon("Next Media", "forward.end.fill", focus: .next, id: "next") {
+                    if let next { playback.play(next) }
+                }
+                .disabled(next == nil)
+            }
             icon("Stop", "stop.fill", focus: .stop, id: "stop", action: playback.stop)
                 .disabled(!transport.active && transport.status != .loading)
         }
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var options: some View {
-        HStack(spacing: 6) {
-            icon(transport.muted ? "Unmute" : "Mute", transport.muted ? "speaker.slash" : "speaker.wave.2",
-                 focus: .mute, id: "mute", action: playback.toggleMute)
-            volume
-
-            Divider().frame(height: 16).padding(.horizontal, 1)
-
+    private var rightControls: some View {
+        HStack(spacing: 4) {
             Button { chrome.popover = .rate } label: {
                 Text(rateLabel(transport.speed))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -105,10 +189,20 @@ struct PlaybackHUD: View {
             }
 
             track(.audio, title: "Audio Tracks", symbol: "waveform", popover: .audio, focus: .audio)
-            icon("Audio Studio", "slider.horizontal.3", focus: .studio, id: "audio-studio") {
-                openWindow(id: "audio-studio")
-            }
             track(.subtitle, title: "Subtitles", symbol: "captions.bubble", popover: .subtitles, focus: .subtitles)
+            SettingsLink {
+                controlImage("gearshape")
+            }
+            .buttonStyle(.plain)
+            .focused($focus, equals: .settings)
+            .help("Settings")
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("playback-settings")
+
+            let queueTitle = chrome.queueVisible ? "Hide Media Queue" : "Show Media Queue"
+            icon(queueTitle, "sidebar.right", focus: .queue, id: "playback-queue") {
+                chrome.queueVisible.toggle()
+            }
             icon(chrome.fullscreen ? "Exit Fullscreen" : "Enter Fullscreen",
                  chrome.fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                  focus: .fullscreen, id: "fullscreen", action: window.toggleFullscreen)
@@ -131,7 +225,7 @@ struct PlaybackHUD: View {
             .controlSize(.small)
             .tint(transport.volume > 100 ? .orange : FrameflowTheme.accent)
             .focused($focus, equals: .volume)
-            .frame(width: 58)
+            .frame(width: compact ? 43 : 58)
             .help("Volume")
             .accessibilityValue("\(Int(transport.volume.rounded()))%")
             .accessibilityIdentifier("volume")
@@ -171,18 +265,22 @@ struct PlaybackHUD: View {
             chrome.reveal()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: primary ? 14 : 12, weight: .semibold))
-                .foregroundStyle(primary ? .black : .white)
-                .frame(width: primary ? 36 : 29, height: 29)
-                .background(primary ? FrameflowTheme.accent : .clear, in: .rect(cornerRadius: 7))
-                .contentShape(Rectangle())
+            controlImage(symbol, primary: primary)
         }
         .buttonStyle(.plain)
         .focused($focus, equals: target)
         .help(title)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+
+    private func controlImage(_ symbol: String, primary: Bool = false) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: primary ? 16 : 12, weight: .semibold))
+            .foregroundStyle(primary ? .black : .white)
+            .frame(width: primary ? 42 : 29, height: primary ? 33 : 29)
+            .background(primary ? FrameflowTheme.accent : .clear, in: .rect(cornerRadius: 7))
+            .contentShape(Rectangle())
     }
 }
 

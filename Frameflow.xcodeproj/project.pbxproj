@@ -82,6 +82,8 @@
 		F10000000000000000000131 /* FrameflowMPV.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Native/FrameflowMPV.h"; sourceTree = "<group>"; };
 		F10000000000000000000130 /* FrameflowMPV.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "Native/FrameflowMPV.c"; sourceTree = "<group>"; };
 		F10000000000000000000144 /* FrameflowMPV.c in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000130 /* FrameflowMPV.c */; };
+		F10000000000000000000303 /* PlaybackPowerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackPowerManager.swift; sourceTree = "<group>"; };
+		F10000000000000000000304 /* PlaybackPowerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000303 /* PlaybackPowerManager.swift */; };
 		F1000000000000000000012F /* PlaybackModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackModel.swift"; sourceTree = "<group>"; };
 		F10000000000000000000143 /* PlaybackModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000012F /* PlaybackModel.swift */; };
 		F1000000000000000000012E /* MPVVideoSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MPVVideoSurface.swift"; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				F10000000000000000000131 /* FrameflowMPV.h */,
 				F10000000000000000000130 /* FrameflowMPV.c */,
 				F1000000000000000000012F /* PlaybackModel.swift */,
+				F10000000000000000000303 /* PlaybackPowerManager.swift */,
 				F1000000000000000000012E /* MPVVideoSurface.swift */,
 				F1000000000000000000012D /* MPVSupport.swift */,
 				F1000000000000000000012C /* MPVPlaybackEngine.swift */,
@@ -220,6 +223,7 @@
 				F10000000000000000000146 /* PlaybackPane.swift in Sources */,
 				F10000000000000000000144 /* FrameflowMPV.c in Sources */,
 				F10000000000000000000143 /* PlaybackModel.swift in Sources */,
+				F10000000000000000000304 /* PlaybackPowerManager.swift in Sources */,
 				F10000000000000000000142 /* MPVVideoSurface.swift in Sources */,
 				F10000000000000000000141 /* MPVSupport.swift in Sources */,
 				F10000000000000000000140 /* MPVPlaybackEngine.swift in Sources */,

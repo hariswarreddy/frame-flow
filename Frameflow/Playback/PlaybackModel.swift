@@ -59,6 +59,9 @@ final class PlaybackModel {
     let history: PlaybackHistory?
     private let settings: AppSettings?
     let audioStudio: AudioStudio
+    @ObservationIgnored private let powerManager = PlaybackPowerManager()
+    @ObservationIgnored private var playbackWindowOpen = false
+    @ObservationIgnored private var terminating = false
 
     init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil, audioDefaults: UserDefaults? = nil,
          settings: AppSettings? = nil) {
@@ -85,6 +88,21 @@ final class PlaybackModel {
         item?.format == .video && transport.hasVideo && transport.active
     }
 
+    func setPlaybackWindowOpen(_ open: Bool) {
+        playbackWindowOpen = open
+        refreshPowerAssertion()
+    }
+
+    func refreshPowerAssertion() {
+        powerManager.setRequired(!terminating && playbackWindowOpen && transport.playing &&
+                                 videoVisible && (settings?.keepDisplayAwake ?? true))
+    }
+
+    func releasePowerForTermination() {
+        terminating = true
+        refreshPowerAssertion()
+    }
+
     func play(_ item: MediaItem) { play(item, resume: nil) }
 
     func play(_ item: MediaItem, resume: Double?) {
@@ -102,6 +120,7 @@ final class PlaybackModel {
         let start = explicitStart ?? history?.entry(for: item.id)?.resumePosition
         let waitsForHistory = explicitStart == nil && history?.ready == false
         transport.status = .loading
+        refreshPowerAssertion()
         timeline = PlayerTimeline(position: start ?? 0)
         if let history {
             historyTask = Task { [weak self] in
@@ -239,7 +258,9 @@ final class PlaybackModel {
         if let item, snapshot.mediaURL != item.id { return }
         let was = transport.status
         let nextTransport = PlayerTransport(snapshot)
+        let videoEligibilityChanged = transport.status != nextTransport.status || transport.hasVideo != nextTransport.hasVideo
         if nextTransport != transport { transport = nextTransport }
+        if videoEligibilityChanged { refreshPowerAssertion() }
         let nextTimeline = PlayerTimeline(position: snapshot.position, duration: snapshot.duration)
         if nextTimeline != timeline, snapshot.status != .loading { timeline = nextTimeline }
         if !reportedPlayback, snapshot.status == .playing, snapshot.position > 0.15 {

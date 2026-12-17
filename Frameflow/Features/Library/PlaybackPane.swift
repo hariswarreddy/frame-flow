@@ -5,9 +5,9 @@ struct PlaybackPane: View {
     let library: LibraryModel
     let chrome: PlayerChrome
     let window: PlayerWindow
+    let settings: AppSettings
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var compactControls = false
     @State private var preview = TimelinePreview()
 
     var body: some View {
@@ -43,23 +43,22 @@ struct PlaybackPane: View {
                 }
             }
 
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
             if playback.item != nil {
-                PlaybackHUD(playback: playback, library: library, chrome: chrome, window: window, compact: compactControls, preview: preview)
-                    .frame(maxWidth: 690)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
+                FloatingPlaybackHUD(playback: playback, library: library, chrome: chrome, window: window,
+                                    settings: settings, preview: preview)
                     .opacity(chrome.visible ? 1 : 0)
                     .animation(fade, value: chrome.visible)
                     .allowsHitTesting(chrome.visible)
                     .accessibilityHidden(!chrome.visible)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .coordinateSpace(name: "timeline-stage")
         .overlay { TimelinePreviewLayer(preview: preview) }
         .overlay(alignment: .top) { ShortcutFeedback(chrome: chrome) }
         .clipped()
-        .onGeometryChange(for: Bool.self) { $0.size.width < 555 } action: { compactControls = $0 }
     }
 
     private var fade: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.17) }

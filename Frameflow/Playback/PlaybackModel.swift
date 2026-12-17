@@ -57,11 +57,14 @@ final class PlaybackModel {
     @ObservationIgnored private var previousSubtitle: Int64?
     let engine: MPVPlaybackEngine
     let history: PlaybackHistory?
+    private let settings: AppSettings?
     let audioStudio: AudioStudio
 
-    init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil, audioDefaults: UserDefaults? = nil) {
+    init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil, audioDefaults: UserDefaults? = nil,
+         settings: AppSettings? = nil) {
         self.engine = engine
         self.history = history
+        self.settings = settings
         audioStudio = AudioStudio(engine: engine, defaults: audioDefaults)
         let snapshots = engine.snapshots
         observation = Task { [weak self] in
@@ -94,14 +97,20 @@ final class PlaybackModel {
         reportedPlayback = false
         previousSubtitle = nil
         self.item = item
-        let start = resume ?? history?.entry(for: item.id)?.resumePosition
+        let shouldResume = settings?.resumePlayback ?? true
+        let explicitStart = shouldResume ? resume : 0
+        let start = explicitStart ?? history?.entry(for: item.id)?.resumePosition
+        let waitsForHistory = explicitStart == nil && history?.ready == false
         transport.status = .loading
         timeline = PlayerTimeline(position: start ?? 0)
         if let history {
             historyTask = Task { [weak self] in
                 await history.waitUntilReady()
-                guard var record = await history.prepare(item), !Task.isCancelled, let self else { return }
-                record.position = start ?? 0
+                guard !Task.isCancelled, let self else { return }
+                let resumeAt = waitsForHistory ? history.entry(for: item.id)?.resumePosition : start
+                if waitsForHistory { loadMedia(item, start: resumeAt) }
+                guard var record = await history.prepare(item), !Task.isCancelled else { return }
+                record.position = resumeAt ?? 0
                 currentRecord = record
                 if transport.active || transport.status == .ended { checkpoint(force: true) }
             }
@@ -118,6 +127,13 @@ final class PlaybackModel {
             guard !Task.isCancelled else { return }
             self?.media = presentation
         }
+        if !waitsForHistory { loadMedia(item, start: start) }
+    }
+
+    var seekInterval: Int { settings?.seekInterval ?? 10 }
+
+    private func loadMedia(_ item: MediaItem, start: Double?) {
+        if let settings { engine.setSpeed(settings.defaultSpeed) }
         engine.load(item, start: start)
     }
 

@@ -17,7 +17,7 @@ enum PlayerAction: Equatable {
 }
 
 struct ShortcutBinding: Identifiable {
-    enum Key: Equatable {
+    enum Key: Hashable, Codable {
         case character(Character)
         case left, right, up, down, space, escape
 
@@ -61,6 +61,38 @@ struct ShortcutBinding: Identifiable {
         }
 
         init(_ character: Character) { self = .character(character) }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let value = try container.decode(String.self)
+            switch value {
+            case "left": self = .left
+            case "right": self = .right
+            case "up": self = .up
+            case "down": self = .down
+            case "space": self = .space
+            case "escape": self = .escape
+            default:
+                guard value.count == 1, let character = value.first else {
+                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid shortcut key")
+                }
+                self = .character(character)
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            let value = switch self {
+            case .left: "left"
+            case .right: "right"
+            case .up: "up"
+            case .down: "down"
+            case .space: "space"
+            case .escape: "escape"
+            case .character(let character): String(character)
+            }
+            try container.encode(value)
+        }
     }
 
     let action: PlayerAction
@@ -70,17 +102,16 @@ struct ShortcutBinding: Identifiable {
     let nativeMenu: Bool
 
     var id: String { hint }
-    var hint: String {
-        (modifiers.contains(.command) ? "⌘" : "") +
-        (modifiers.contains(.option) ? "⌥" : "") +
-        (modifiers.contains(.shift) ? "⇧" : "") + key.symbol
-    }
+    var chord: ShortcutChord { ShortcutChord(key: key, modifiers: modifiers) }
+    var hint: String { chord.hint }
+    var locked: Bool { action == .preferences || action == .openFile || action == .escape }
 
     var swiftModifiers: EventModifiers {
         var result: EventModifiers = []
         if modifiers.contains(.command) { result.insert(.command) }
         if modifiers.contains(.shift) { result.insert(.shift) }
         if modifiers.contains(.option) { result.insert(.option) }
+        if modifiers.contains(.control) { result.insert(.control) }
         return result
     }
 
@@ -154,6 +185,7 @@ final class ShortcutManager {
     private let library: LibraryModel
     private let chrome: PlayerChrome
     private let window: PlayerWindow
+    private let settings: AppSettings?
     private var heldKey: UInt16?
     private var predictedVolume: Double?
     private var predictedRate: Double?
@@ -161,11 +193,12 @@ final class ShortcutManager {
     private var predictedScale: Double?
     private var lastEvent = ContinuousClock.Instant.now
 
-    init(playback: PlaybackModel, library: LibraryModel, chrome: PlayerChrome, window: PlayerWindow) {
+    init(playback: PlaybackModel, library: LibraryModel, chrome: PlayerChrome, window: PlayerWindow, settings: AppSettings? = nil) {
         self.playback = playback
         self.library = library
         self.chrome = chrome
         self.window = window
+        self.settings = settings
     }
 
     func releaseHold(showFeedback: Bool = false) {
@@ -181,8 +214,13 @@ final class ShortcutManager {
     }
 
     func keyDown(_ event: NSEvent) -> Bool {
-        guard playback.item != nil, let key = ShortcutBinding.Key(event: event),
-              let action = ShortcutCatalog.action(key: key, modifiers: event.modifierFlags) else { return false }
+        guard playback.item != nil, let key = ShortcutBinding.Key(event: event) else { return false }
+        let action = if let settings {
+            settings.shortcuts.action(for: ShortcutChord(key: key, modifiers: event.modifierFlags))
+        } else {
+            ShortcutCatalog.action(key: key, modifiers: event.modifierFlags)
+        }
+        guard let action else { return false }
         if event.isARepeat, !action.repeats { return true }
         let now = ContinuousClock.Instant.now
         if !event.isARepeat || lastEvent.duration(to: now) > .milliseconds(400) {
@@ -197,8 +235,9 @@ final class ShortcutManager {
         case .togglePlayback:
             playback.togglePlayback()
             chrome.showFeedback(playback.transport.playing ? "Paused" : "Play")
-        case .seek(let amount):
+        case .seek(let defaultAmount):
             guard playback.transport.active else { return false }
+            let amount = settings?.seekAmount(defaultAmount) ?? defaultAmount
             playback.seek(by: amount)
             chrome.showFeedback("\(amount > 0 ? "+" : "")\(Int(amount)) seconds")
         case .navigate(let offset):
@@ -218,7 +257,8 @@ final class ShortcutManager {
             guard playback.beginRateHold() else { return false }
             heldKey = event.keyCode
             chrome.showFeedback("Speed \(rate(min(4, max(2, playback.transport.speed * 2))))")
-        case .volume(let amount):
+        case .volume(let defaultAmount):
+            let amount = (defaultAmount < 0 ? -1.0 : 1.0) * Double(settings?.volumeIncrement ?? 5)
             let volume = min(playback.audioStudio.volumeMaximum, max(0, (predictedVolume ?? playback.transport.volume) + amount))
             predictedVolume = volume
             playback.engine.setVolume(volume)
@@ -271,7 +311,6 @@ final class ShortcutManager {
         default: return false
         }
 
-        chrome.reveal()
         return true
     }
 
@@ -280,26 +319,97 @@ final class ShortcutManager {
     }
 }
 
-struct ShortcutReferenceView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ForEach(ShortcutCatalog.groups, id: \.0) { title, entries in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                        ForEach(entries) { entry in
-                            HStack {
-                                Text(entry.title)
-                                Spacer()
-                                Text(entry.hint).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
+
+struct ShortcutChord: Hashable, Codable {
+    let key: ShortcutBinding.Key
+    private let flags: UInt
+
+    init(key: ShortcutBinding.Key, modifiers: NSEvent.ModifierFlags) {
+        self.key = key
+        flags = modifiers.intersection([.command, .option, .shift, .control]).rawValue
+    }
+
+    var modifiers: NSEvent.ModifierFlags { .init(rawValue: flags) }
+    var hint: String {
+        (modifiers.contains(.control) ? "⌃" : "") +
+        (modifiers.contains(.option) ? "⌥" : "") +
+        (modifiers.contains(.shift) ? "⇧" : "") +
+        (modifiers.contains(.command) ? "⌘" : "") + key.symbol
+    }
+}
+
+@Observable
+@MainActor
+final class ShortcutPreferences {
+    private let defaults: UserDefaults
+    private static let storageKey = "shortcuts.overrides"
+    private(set) var overrides: [String: ShortcutChord] = [:]
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.storageKey),
+           let stored = try? JSONDecoder().decode([String: ShortcutChord].self, from: data) {
+            let valid = stored.filter { id, chord in
+                guard let entry = ShortcutCatalog.entries.first(where: { $0.id == id }) else { return false }
+                return Self.restriction(chord, for: entry) == nil
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            let effective = ShortcutCatalog.entries.map { valid[$0.id] ?? $0.chord }
+            if Set(effective).count == effective.count { overrides = valid }
         }
-        .frame(minWidth: 410, minHeight: 400)
+    }
+
+    func chord(for entry: ShortcutBinding) -> ShortcutChord { overrides[entry.id] ?? entry.chord }
+
+    func binding(for action: PlayerAction) -> ShortcutBinding? {
+        guard let entry = ShortcutCatalog.entries.first(where: { $0.action == action && $0.nativeMenu }) else { return nil }
+        let current = chord(for: entry)
+        return ShortcutBinding(entry.action, entry.title, current.key, current.modifiers, native: true)
+    }
+
+    func action(for input: ShortcutChord) -> PlayerAction? {
+        ShortcutCatalog.entries.first { !$0.nativeMenu && chord(for: $0) == input }?.action
+    }
+
+    func assign(_ input: ShortcutChord, to entry: ShortcutBinding) -> String? {
+        if let restriction = Self.restriction(input, for: entry) { return restriction }
+        if let other = ShortcutCatalog.entries.first(where: { $0.id != entry.id && chord(for: $0) == input }) {
+            return "\(input.hint) is assigned to \(other.title)."
+        }
+        overrides[entry.id] = input == entry.chord ? nil : input
+        persist()
+        return nil
+    }
+
+    func restoreAll() {
+        overrides.removeAll()
+        defaults.removeObject(forKey: Self.storageKey)
+    }
+
+    private func persist() {
+        defaults.set(try? JSONEncoder().encode(overrides), forKey: Self.storageKey)
+    }
+
+    private static func restriction(_ input: ShortcutChord, for entry: ShortcutBinding) -> String? {
+        if entry.locked { return "This standard shortcut is fixed." }
+        if input == entry.chord { return nil }
+        let flags = input.modifiers
+        if input.key == .escape || flags.contains(.control) {
+            return "Choose a shortcut that doesn’t use Escape or Control."
+        }
+        if case .character(let character) = input.key,
+           character.unicodeScalars.contains(where: { $0.value < 33 || $0.value > 126 }) {
+            return "Choose a letter, number, punctuation key, arrow or Space."
+        }
+        if entry.nativeMenu && !flags.contains(.command) {
+            return "Menu shortcuts must include Command."
+        }
+        if flags.contains(.command) {
+            // The extra modifiers leave standard Command equivalents and system shortcuts available.
+            guard flags.contains([.option, .shift]), case .character(let character) = input.key,
+                  character.isLetter else {
+                return "Custom Command shortcuts must use Option, Shift and a letter."
+            }
+        }
+        return nil
     }
 }

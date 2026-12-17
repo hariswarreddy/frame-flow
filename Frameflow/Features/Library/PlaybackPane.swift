@@ -34,6 +34,7 @@ struct PlaybackPane: View {
                         .padding(.vertical, 5)
                         .background(.black.opacity(0.65), in: .rect(cornerRadius: 5))
                         .padding(14)
+                        .padding(.top, chrome.fullscreen ? 0 : 40)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .opacity(chrome.visible ? 1 : 0)
                         .animation(fade, value: chrome.visible)
@@ -75,14 +76,14 @@ struct PlaybackPane: View {
                     Text(message).foregroundStyle(.secondary)
                 }
             case .stopped where item.format == .audio, .ended where item.format == .audio:
-                MusicStage(item: item, media: playback.media)
+                MusicStage(item: item, media: playback.media, showsMetadata: chrome.visible)
             case .stopped:
                 status { Label("Stopped", systemImage: "stop.fill") }
             case .ended:
                 status { Label("Playback finished", systemImage: "checkmark.circle") }
             case .playing, .paused:
                 if !playback.videoVisible {
-                    MusicStage(item: item, media: playback.media)
+                    MusicStage(item: item, media: playback.media, showsMetadata: chrome.visible)
                 }
             }
         } else {
@@ -106,6 +107,7 @@ struct PlaybackPane: View {
 private struct MusicStage: View {
     let item: MediaItem
     let media: MediaPresentation
+    let showsMetadata: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -132,6 +134,8 @@ private struct MusicStage: View {
                             .accessibilityIdentifier("music-byline")
                     }
                 }
+                .opacity(showsMetadata ? 1 : 0)
+                .accessibilityHidden(!showsMetadata)
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,7 +177,7 @@ private struct ShortcutFeedback: View {
                     .padding(.vertical, 7)
                     .background(FrameflowTheme.surface.opacity(0.94), in: .capsule)
                     .overlay { Capsule().strokeBorder(FrameflowTheme.border) }
-                    .padding(.top, 16)
+                    .padding(.top, chrome.fullscreen ? 16 : 52)
                     .transition(.opacity)
                     .accessibilityIdentifier("shortcut-feedback")
             }

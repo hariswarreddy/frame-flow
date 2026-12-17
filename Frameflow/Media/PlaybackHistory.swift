@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+enum MediaTime {
+    static func label(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "–:––" }
+        let whole = seconds.rounded(.down)
+        return Duration.seconds(whole).formatted(.time(pattern: whole >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+}
+
 struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
     var url: URL
     var format: String
@@ -13,6 +21,18 @@ struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     var id: URL { url.standardizedFileURL }
     var name: String { url.lastPathComponent }
+    var remaining: Double? {
+        guard let duration, duration.isFinite, position.isFinite, duration > 0 else { return nil }
+        return max(0, duration - max(0, position))
+    }
+
+    var playbackDetail: String {
+        if let remaining {
+            return "At \(MediaTime.label(position)) · \(MediaTime.label(remaining)) left"
+        }
+        return "At \(MediaTime.label(position))"
+    }
+
     var resumePosition: Double? {
         guard format == MediaFormat.video.rawValue, !completed, position >= 5,
               duration.map({ $0 - position >= 3 }) ?? true else { return nil }

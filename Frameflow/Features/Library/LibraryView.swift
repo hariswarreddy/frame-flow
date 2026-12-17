@@ -10,13 +10,14 @@ struct LibraryView: View {
     var playerWindow = PlayerWindow()
 
     @State private var dropActive = false
+    @State private var windowedQueue = false
     @FocusState private var headerFocus: HeaderFocus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         VStack(spacing: 0) {
-            titleBar
+            if playback.item == nil && !chrome.fullscreen { titleBar }
             if playback.item != nil || !model.queue.isEmpty {
                 HStack(spacing: 0) {
                     PlaybackPane(playback: playback, library: model, chrome: chrome, window: playerWindow)
@@ -31,10 +32,20 @@ struct LibraryView: View {
                 welcome
             }
         }
+        .overlay(alignment: .top) {
+            if playback.item != nil && !chrome.fullscreen {
+                titleBar
+                    .opacity(chrome.visible ? 1 : 0)
+                    .allowsHitTesting(chrome.visible)
+                    .accessibilityHidden(!chrome.visible)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: chrome.visible)
+            }
+        }
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 660, minHeight: 440)
         .background(FrameflowTheme.background)
-        .background(PlayerWindowBridge(window: playerWindow, chrome: chrome, playback: playback, library: model))
+        .background(PlayerWindowBridge(window: playerWindow, chrome: chrome, playback: playback,
+                                       library: model, settings: settings, hideCursor: chrome.shouldHideCursor))
         .overlay {
             if dropActive {
                 RoundedRectangle(cornerRadius: FrameflowTheme.corner)
@@ -44,8 +55,23 @@ struct LibraryView: View {
                     .accessibilityHidden(true)
             }
         }
-        .onChange(of: playback.videoVisible && playback.transport.playing, initial: true) {
-            _, value in chrome.setPlayingVideo(value)
+        .onChange(of: playback.transport.playing, initial: true) {
+            _, value in chrome.setPlaying(value)
+        }
+        .onChange(of: settings.controlTimeout) { _, value in
+            chrome.configure(delay: value.delay, hidesCursor: settings.hideCursor)
+        }
+        .onChange(of: settings.hideCursor) { _, value in
+            chrome.configure(delay: settings.controlTimeout.delay, hidesCursor: value)
+        }
+        .onChange(of: chrome.fullscreen) { _, fullscreen in
+            headerFocus = nil
+            if fullscreen {
+                windowedQueue = chrome.queueVisible
+                chrome.queueVisible = false
+            } else {
+                chrome.queueVisible = windowedQueue
+            }
         }
         .onChange(of: voiceOver, initial: true) { _, value in chrome.set(.accessibility, active: value) }
         .onChange(of: playback.item?.id) { chrome.reveal() }
@@ -100,7 +126,7 @@ struct LibraryView: View {
                 .accessibilityIdentifier("queue-toggle")
             }
         }
-        .padding(.leading, chrome.fullscreen ? 18 : 88)
+        .padding(.leading, 88)
         .padding(.trailing, 20)
         .frame(height: 40)
         .background(FrameflowTheme.surface)
@@ -123,7 +149,7 @@ struct LibraryView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     welcomeActions
-                    HistorySections(history: history) { entry in
+                    HistorySections(history: history, resumeEnabled: settings.resumePlayback) { entry in
                         model.openRecent(entry, includeHidden: settings.includeHiddenMedia) {
                             playback.play($0, resume: $1 ?? 0)
                         }

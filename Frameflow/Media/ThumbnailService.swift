@@ -120,10 +120,10 @@ final class ThumbnailService: @unchecked Sendable {
 
         let inode = (file[.systemFileNumber] as? NSNumber)?.stringValue ?? ""
         let device = (file[.systemNumber] as? NSNumber)?.stringValue ?? ""
-        let displayWidth = item.format == .audio ? 0 : priority == .hover ? 224 : 144
-        let displayHeight = priority == .hover ? 126 : 81
+        let displayWidth = item.format == .audio ? 0 : priority == .hover ? 448 : 144
+        let displayHeight = priority == .hover ? 252 : 81
         let milliseconds = Int(max(0, min(seconds.isFinite ? seconds : 0, 31_536_000)) * 1000)
-        let identity = "\(path.utf8.count):\(path):\(device):\(inode):\(size):\(modified.timeIntervalSinceReferenceDate.bitPattern):\(displayWidth):\(milliseconds)"
+        let identity = "nearest-v2:\(path.utf8.count):\(path):\(device):\(inode):\(size):\(modified.timeIntervalSinceReferenceDate.bitPattern):\(displayWidth):\(milliseconds)"
         let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
 
         clock &+= 1

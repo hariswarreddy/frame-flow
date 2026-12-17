@@ -9,11 +9,12 @@ final class PlayerChrome {
     }
 
     enum Interaction: Hashable {
-        case hover, timelineHover, search, timeline, timelineFocus, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
+        case search, timeline, timelineFocus, volume, focus, windowFocus, queueFocus, popover, accessibility, menu
     }
 
     private(set) var visible = true
     private(set) var fullscreen = false
+    private(set) var shouldHideCursor = false
     var queueVisible = false
     var searchRequest = 0
     private(set) var feedback: String?
@@ -38,14 +39,16 @@ final class PlayerChrome {
         didSet { set(.popover, active: popover != nil) }
     }
 
-    @ObservationIgnored private var playingVideo = false
+    @ObservationIgnored private var playing = false
     @ObservationIgnored private var interactions: Set<Interaction> = []
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var deadline: ContinuousClock.Instant?
-    @ObservationIgnored private let delay: Duration
+    @ObservationIgnored private var delay: Duration?
+    @ObservationIgnored private var hidesCursor = true
 
-    init(delay: Duration = .seconds(2.5)) {
+    init(delay: Duration? = .seconds(5), hidesCursor: Bool = true) {
         self.delay = delay
+        self.hidesCursor = hidesCursor
     }
 
     deinit { timeout?.cancel(); feedbackTask?.cancel() }
@@ -62,10 +65,18 @@ final class PlayerChrome {
         if changed { reveal() }
     }
 
-    func setPlayingVideo(_ playing: Bool) {
-        guard playingVideo != playing else { return }
-        playingVideo = playing
+    func setPlaying(_ playing: Bool) {
+        guard self.playing != playing else { return }
+        self.playing = playing
         reveal()
+    }
+
+    func configure(delay: Duration?, hidesCursor: Bool) {
+        let durationChanged = self.delay != delay
+        self.delay = delay
+        self.hidesCursor = hidesCursor
+        if durationChanged { reveal() }
+        else { shouldHideCursor = hidesCursor && !visible }
     }
 
     func setFullscreen(_ fullscreen: Bool) {
@@ -75,7 +86,8 @@ final class PlayerChrome {
 
     func reveal() {
         if !visible { visible = true }
-        guard playingVideo, interactions.isEmpty else {
+        if shouldHideCursor { shouldHideCursor = false }
+        guard playing, interactions.isEmpty, let delay else {
             timeout?.cancel()
             timeout = nil
             deadline = nil
@@ -91,6 +103,7 @@ final class PlayerChrome {
                 guard let self else { return }
                 if self.deadline == deadline {
                     self.visible = false
+                    self.shouldHideCursor = self.hidesCursor
                     self.deadline = nil
                     self.timeout = nil
                     return

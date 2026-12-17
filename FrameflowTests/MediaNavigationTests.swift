@@ -6,12 +6,12 @@ import XCTest
 @MainActor
 final class MediaNavigationTests: XCTestCase {
     func testTimelineGeometryAndShortcutBindings() {
-        XCTAssertEqual(TimelineMapping.timestamp(x: 8, width: 216, duration: 40), 0)
+        XCTAssertEqual(TimelineMapping.timestamp(x: 7, width: 216, duration: 40), 0)
         XCTAssertEqual(TimelineMapping.timestamp(x: 108, width: 216, duration: 40), 20)
         XCTAssertEqual(TimelineMapping.timestamp(x: 500, width: 216, duration: 40), 40)
-        XCTAssertNil(TimelineMapping.timestamp(x: 0, width: 16, duration: 40))
+        XCTAssertNil(TimelineMapping.timestamp(x: 0, width: 14, duration: 40))
         XCTAssertNil(TimelineMapping.timestamp(x: .nan, width: 216, duration: 40))
-        XCTAssertEqual(TimelineMapping.bucket(4.72, duration: 40), 4.5)
+        XCTAssertEqual(TimelineMapping.bucket(4.72, duration: 40), 4.75)
 
         XCTAssertEqual(ShortcutCatalog.action(key: .init("k"), modifiers: []), .togglePlayback)
         XCTAssertEqual(ShortcutCatalog.action(key: .left, modifiers: .shift), .seek(-30))
@@ -40,8 +40,8 @@ final class MediaNavigationTests: XCTestCase {
         let secondResult = try await extractor.request(item, at: 3.5, priority: .hover)
         let first = try XCTUnwrap(firstResult?.image)
         let second = try XCTUnwrap(secondResult?.image)
-        XCTAssertLessThanOrEqual(first.width, 224)
-        XCTAssertLessThanOrEqual(first.height, 126)
+        XCTAssertEqual(first.width, 448)
+        XCTAssertEqual(first.height, 252)
         XCTAssertNotEqual(first.dataProvider?.data as Data?, second.dataProvider?.data as Data?)
         _ = try await extractor.request(item, at: 0.2, priority: .hover)
         let memory = await extractor.statistics()
@@ -87,11 +87,27 @@ final class MediaNavigationTests: XCTestCase {
         try await wait { preview.frame?.time == 1.5 }
         let result = await service.statistics()
         XCTAssertEqual(result.extractions, 1)
+        preview.hover(CGPoint(x: 160, y: 100), item: mkv, timestamp: 2.1, duration: 4)
+        XCTAssertNil(preview.frame)
+        try await wait { preview.frame?.time == 2 }
         preview.hover(CGPoint(x: 160, y: 100), item: mp4, timestamp: 7, duration: 8)
         preview.hide()
         try await Task.sleep(for: .milliseconds(120))
         XCTAssertNil(preview.frame)
         XCTAssertNil(preview.point)
+    }
+
+    func testHistoryShowsHoursAsHoursAndSeparatesElapsedFromRemaining() {
+        let item = MediaItem(url: URL(fileURLWithPath: "/tmp/example.mp4"), format: .video)
+        var entry = HistoryEntry(url: item.url, format: item.format.rawValue, position: 3661, duration: 7322,
+                                 opened: Date(timeIntervalSince1970: 1_700_000_000), completed: false)
+        XCTAssertEqual(Duration.seconds(entry.position).formatted(.time(pattern: .minuteSecond)), "61:01")
+        XCTAssertEqual(MediaTime.label(entry.position), "1:01:01")
+        XCTAssertEqual(MediaTime.label(entry.duration ?? 0), "2:02:02")
+        XCTAssertEqual(entry.playbackDetail, "At 1:01:01 · 1:01:01 left")
+        XCTAssertEqual(entry.resumePosition, 3661)
+        entry.duration = nil
+        XCTAssertEqual(entry.playbackDetail, "At 1:01:01")
     }
 
     func testDirectOpenRecommendsLargeFolderAndFiltersByFilename() async throws {
@@ -145,7 +161,12 @@ final class MediaNavigationTests: XCTestCase {
         await reopened.waitUntilReady()
         XCTAssertEqual(reopened.entry(for: path)?.resumePosition, 12)
         XCTAssertEqual(reopened.entries.first?.resolve()?.id, item.id)
-        let playback = PlaybackModel(history: reopened)
+        let suite = "Frameflow.HistoryTest.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.defaultSpeed = 1.5
+        let playback = PlaybackModel(history: reopened, settings: settings)
         let window = mount(playback)
         defer { window.close(); playback.engine.shutdown() }
         playback.engine.setMuted(true)
@@ -154,6 +175,12 @@ final class MediaNavigationTests: XCTestCase {
             playback.transport.active && playback.timeline.position > 12.1 && playback.timeline.position < 15
         }
         XCTAssertGreaterThan(playback.timeline.position, 12.1)
+        XCTAssertEqual(playback.transport.speed, 1.5)
+        settings.resumePlayback = false
+        playback.play(item, resume: 12)
+        try await wait("disabled resume starts at the beginning") {
+            playback.transport.active && playback.timeline.position > 0.08 && playback.timeline.position < 3
+        }
         var done = record
         done.completed = true
         XCTAssertNil(done.resumePosition)
@@ -263,8 +290,15 @@ final class MediaNavigationTests: XCTestCase {
         let window = mount(playback)
         defer { window.close(); playback.engine.shutdown() }
 
+        let suite = "Frameflow.ShortcutTest.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.seekInterval = 5
+        settings.volumeIncrement = 10
+        let chrome = PlayerChrome(delay: .milliseconds(50))
         let shortcuts = ShortcutManager(playback: playback, library: LibraryModel(),
-                                        chrome: PlayerChrome(), window: PlayerWindow())
+                                        chrome: chrome, window: PlayerWindow(), settings: settings)
         func key(_ characters: String, code: UInt16, repeating: Bool = false) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                                           windowNumber: window.windowNumber, context: nil,
@@ -277,10 +311,18 @@ final class MediaNavigationTests: XCTestCase {
         try await wait { playback.transport.playing && playback.timeline.position > 0.2 }
         playback.setRate(1.35)
         try await wait { playback.transport.speed == 1.35 }
+        chrome.setPlaying(true)
+        try await wait { !chrome.visible }
         XCTAssertTrue(shortcuts.keyDown(try key("r", code: 15)))
         try await wait { abs(playback.transport.speed - 2.7) < 0.01 }
+        XCTAssertFalse(chrome.visible)
         XCTAssertTrue(shortcuts.keyUp(15))
         try await wait { playback.transport.speed == 1.35 }
+        XCTAssertFalse(chrome.visible)
+        XCTAssertTrue(shortcuts.keyDown(try key("↓", code: 125)))
+        try await wait { playback.transport.volume == 90 }
+        XCTAssertEqual(chrome.feedback, "Volume 90%")
+        XCTAssertFalse(chrome.visible)
 
         XCTAssertTrue(shortcuts.keyDown(try key("k", code: 40)))
         try await wait { playback.transport.status == .paused }
@@ -291,7 +333,7 @@ final class MediaNavigationTests: XCTestCase {
         XCTAssertTrue(shortcuts.keyDown(try key(arrow, code: 124)))
         XCTAssertTrue(shortcuts.keyDown(try key(arrow, code: 124, repeating: true)))
         XCTAssertTrue(shortcuts.keyDown(try key(arrow, code: 124, repeating: true)))
-        try await wait("three accumulated 10-second seeks") { playback.timeline.position >= origin + 29.5 }
+        try await wait("three accumulated 5-second seeks") { playback.timeline.position >= origin + 14.5 }
         XCTAssertEqual(playback.transport.status, .paused)
     }
 

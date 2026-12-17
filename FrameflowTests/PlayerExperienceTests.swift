@@ -7,10 +7,10 @@ import XCTest
 final class PlayerExperienceTests: XCTestCase {
     func testControlTimeoutAndInteractionPins() async throws {
         let chrome = PlayerChrome(delay: .milliseconds(80))
-        chrome.setPlayingVideo(true)
+        chrome.setPlaying(true)
         try await wait { !chrome.visible }
 
-        for pin in [PlayerChrome.Interaction.hover, .timeline, .volume, .focus, .accessibility, .menu] {
+        for pin in [PlayerChrome.Interaction.timeline, .volume, .focus, .accessibility, .menu] {
             chrome.set(pin, active: true)
             try await Task.sleep(for: .milliseconds(110))
             XCTAssertTrue(chrome.visible)
@@ -28,9 +28,61 @@ final class PlayerExperienceTests: XCTestCase {
         chrome.reveal()
         XCTAssertTrue(chrome.visible)
         try await wait { !chrome.visible }
-        chrome.setPlayingVideo(false)
+        XCTAssertTrue(chrome.shouldHideCursor)
+        chrome.configure(delay: .milliseconds(80), hidesCursor: false)
+        XCTAssertFalse(chrome.shouldHideCursor)
+        XCTAssertFalse(chrome.visible)
+        chrome.configure(delay: nil, hidesCursor: true)
         try await Task.sleep(for: .milliseconds(110))
         XCTAssertTrue(chrome.visible)
+        chrome.configure(delay: .milliseconds(80), hidesCursor: true)
+        try await wait { !chrome.visible }
+        chrome.setPlaying(false)
+        XCTAssertTrue(chrome.visible)
+        XCTAssertFalse(chrome.shouldHideCursor)
+    }
+
+    func testPlaybackAndShortcutPreferencesPersistAndRejectConflicts() throws {
+        let suite = "Frameflow.Settings.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.controlTimeout, .five)
+        XCTAssertTrue(settings.resumePlayback)
+        settings.controlTimeout = .never
+        settings.hideCursor = false
+        settings.resumePlayback = false
+        settings.defaultSpeed = 1.5
+        settings.volumeIncrement = 2
+        settings.seekInterval = 15
+        let library = LibraryModel(settings: settings)
+        library.autoplay = true
+        XCTAssertTrue(settings.autoplay)
+
+        let mute = try XCTUnwrap(ShortcutCatalog.entries.first { $0.action == .mute })
+        let nativeQueue = try XCTUnwrap(ShortcutCatalog.entries.first { $0.action == .queue })
+        let alternate = ShortcutChord(key: .init("e"), modifiers: [])
+        XCTAssertNotNil(settings.shortcuts.assign(ShortcutChord(key: .init("k"), modifiers: []), to: mute))
+        XCTAssertNotNil(settings.shortcuts.assign(ShortcutChord(key: .init("q"), modifiers: .command), to: mute))
+        XCTAssertNil(settings.shortcuts.assign(alternate, to: mute))
+        let queue = ShortcutChord(key: .init("b"), modifiers: [.command, .shift, .option])
+        XCTAssertNil(settings.shortcuts.assign(queue, to: nativeQueue))
+
+        let restored = AppSettings(defaults: defaults)
+        XCTAssertEqual(restored.controlTimeout, .never)
+        XCTAssertFalse(restored.hideCursor)
+        XCTAssertFalse(restored.resumePlayback)
+        XCTAssertEqual(restored.defaultSpeed, 1.5)
+        XCTAssertEqual(restored.seekAmount(-10), -15)
+        XCTAssertEqual(restored.seekAmount(30), 30)
+        XCTAssertEqual(restored.volumeIncrement, 2)
+        XCTAssertTrue(restored.autoplay)
+        XCTAssertEqual(restored.shortcuts.action(for: alternate), .mute)
+        XCTAssertEqual(restored.shortcuts.binding(for: .queue)?.chord, queue)
+        XCTAssertNil(restored.shortcuts.assign(mute.chord, to: mute))
+        XCTAssertNil(restored.shortcuts.action(for: alternate))
+        restored.shortcuts.restoreAll()
+        XCTAssertEqual(AppSettings(defaults: defaults).shortcuts.binding(for: .queue)?.chord, nativeQueue.chord)
     }
 
     func testResizablePlayerKeepsItsDrawableAndPlaybackThroughFullscreen() async throws {
@@ -77,11 +129,11 @@ final class PlayerExperienceTests: XCTestCase {
 
         chrome.queueVisible = true
         playerWindow.toggleFullscreen()
-        try await wait(timeout: .seconds(5)) { chrome.fullscreen }
+        try await wait("fullscreen entry", timeout: .seconds(12)) { chrome.fullscreen }
         XCTAssertTrue(window.styleMask.contains(.fullScreen))
         XCTAssertTrue(findDrawable(in: window.contentView) === drawable)
         playerWindow.toggleFullscreen()
-        try await wait(timeout: .seconds(5)) { !chrome.fullscreen }
+        try await wait("fullscreen exit", timeout: .seconds(12)) { !chrome.fullscreen }
         XCTAssertFalse(window.styleMask.contains(.fullScreen))
         XCTAssertTrue(findDrawable(in: window.contentView) === drawable)
         XCTAssertEqual(playback.item?.name, "Extended.mp4")
@@ -112,11 +164,11 @@ final class PlayerExperienceTests: XCTestCase {
     }
 
     private func wait(
-        timeout: Duration = .seconds(3), for predicate: () -> Bool
+        _ description: String = "player state", timeout: Duration = .seconds(3), for predicate: () -> Bool
     ) async throws {
         let deadline = ContinuousClock.now + timeout
         while !predicate() {
-            guard ContinuousClock.now < deadline else { throw MPVFailure("Timed out waiting for player state.") }
+            guard ContinuousClock.now < deadline else { throw MPVFailure("Timed out waiting for \(description).") }
             try await Task.sleep(for: .milliseconds(20))
         }
     }

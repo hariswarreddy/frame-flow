@@ -7,6 +7,16 @@ struct SettingsView: View {
     @State private var clearingCache = false
 
     var body: some View {
+        TabView {
+            general.tabItem { Label("General", systemImage: "gearshape") }
+            playback.tabItem { Label("Playback", systemImage: "play.circle") }
+            ShortcutReferenceView(settings: settings, editable: true)
+                .tabItem { Label("Shortcuts", systemImage: "keyboard") }
+        }
+        .frame(width: 560, height: 480)
+    }
+
+    private var general: some View {
         Form {
             Section("Media") {
                 Toggle("Include hidden media when opening folders", isOn: $settings.includeHiddenMedia)
@@ -30,6 +40,163 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+    }
+
+    private var playback: some View {
+        Form {
+            Section("Playback") {
+                Stepper(value: $settings.defaultSpeed, in: 0.25...4, step: 0.05) {
+                    LabeledContent("Default Speed", value: settings.defaultSpeed.formatted(
+                        .number.precision(.fractionLength(0...2))) + "×")
+                }
+                Picker("Seek Interval", selection: $settings.seekInterval) {
+                    ForEach(AppSettings.seekIntervals, id: \.self) { Text("\($0) seconds").tag($0) }
+                }
+                Picker("Volume Step", selection: $settings.volumeIncrement) {
+                    ForEach(AppSettings.volumeIncrements, id: \.self) { Text("\($0)%").tag($0) }
+                }
+                Toggle("Resume unfinished videos", isOn: $settings.resumePlayback)
+                Toggle("Autoplay the next item", isOn: $settings.autoplay)
+            }
+            Section("Controls") {
+                Picker("Hide Controls After", selection: $settings.controlTimeout) {
+                    ForEach(ControlTimeout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle("Hide the pointer when controls are hidden", isOn: $settings.hideCursor)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct ShortcutReferenceView: View {
+    let settings: AppSettings
+    let editable: Bool
+    @State private var search = ""
+    @State private var recording: ShortcutBinding?
+    @State private var error: String?
+    @State private var confirmReset = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                TextField("Search shortcuts", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                if editable {
+                    Button("Restore All Defaults…") { confirmReset = true }
+                        .disabled(settings.shortcuts.overrides.isEmpty)
+                }
+            }
+            .padding([.top, .horizontal], 18)
+            if recording == nil, let error {
+                Text(error).foregroundStyle(.red).font(.caption).padding(.horizontal, 18)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(ShortcutCatalog.groups, id: \.0) { category, entries in
+                        let matches = entries.filter { entry in
+                            search.isEmpty || category.localizedStandardContains(search) ||
+                            title(entry).localizedStandardContains(search) ||
+                            settings.shortcuts.chord(for: entry).hint.localizedStandardContains(search)
+                        }
+                        if !matches.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(category).font(.headline).accessibilityAddTraits(.isHeader)
+                                ForEach(matches) { entry in row(entry) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+            }
+        }
+        .frame(minWidth: 410, minHeight: 400)
+        .alert("Restore all shortcut defaults?", isPresented: $confirmReset) {
+            Button("Cancel", role: .cancel) {}
+            Button("Restore Defaults", role: .destructive) {
+                settings.shortcuts.restoreAll()
+                error = nil
+            }
+        }
+        .sheet(item: $recording) { entry in
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title(entry)).font(.headline)
+                Text("Press a new shortcut, or Escape to cancel.").foregroundStyle(.secondary)
+                if let error { Text(error).foregroundStyle(.red) }
+                Button("Cancel") { recording = nil; error = nil }
+                ShortcutRecorder { event in
+                    if event.keyCode == 53 {
+                        recording = nil
+                        error = nil
+                    } else if let key = ShortcutBinding.Key(event: event) {
+                        error = settings.shortcuts.assign(ShortcutChord(key: key, modifiers: event.modifierFlags), to: entry)
+                        if error == nil { recording = nil }
+                    }
+                }
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+            }
+            .padding(24)
+            .frame(width: 355, alignment: .leading)
+        }
+    }
+
+    private func row(_ entry: ShortcutBinding) -> some View {
+        let hint = settings.shortcuts.chord(for: entry).hint
+        return HStack {
+            Text(title(entry))
+            Spacer()
+            if editable && !entry.locked {
+                Button(hint) { error = nil; recording = entry }
+                    .accessibilityLabel("Change shortcut for \(title(entry))")
+                    .accessibilityValue(hint)
+                    .font(.system(.body, design: .monospaced))
+                Button("Restore Default", systemImage: "arrow.counterclockwise") {
+                    error = settings.shortcuts.assign(entry.chord, to: entry)
+                }
+                .labelStyle(.iconOnly)
+                .help("Restore \(entry.hint)")
+                .disabled(settings.shortcuts.overrides[entry.id] == nil)
+            } else {
+                Text(hint).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func title(_ entry: ShortcutBinding) -> String {
+        if case .seek(let seconds) = entry.action, abs(seconds) == 10 {
+            return "\(seconds < 0 ? "Back" : "Forward") \(settings.seekInterval) Seconds"
+        }
+        return entry.title
+    }
+}
+
+private struct ShortcutRecorder: NSViewRepresentable {
+    let receive: (NSEvent) -> Void
+
+    func makeNSView(context: Context) -> Recorder { Recorder() }
+    func updateNSView(_ view: Recorder, context: Context) { view.receive = receive }
+    static func dismantleNSView(_ view: Recorder, coordinator: ()) { view.disconnect() }
+
+    final class Recorder: NSView {
+        var receive: ((NSEvent) -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            disconnect()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.window?.isKeyWindow == true, event.window === self.window else { return event }
+                if !event.isARepeat { self.receive?(event) }
+                return nil
+            }
+        }
+
+        func disconnect() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }

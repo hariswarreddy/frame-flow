@@ -1,54 +1,62 @@
-# Frameflow
+<p align="center">
+  <img src="docs/images/frameflow.png" alt="Frameflow blue app icon" width="112">
+</p>
 
-Frameflow is a native, offline macOS video and music player in development. It plays local audio and video through libmpv, with native transport, rate, volume, and track controls.
+<h1 align="center">Frameflow</h1>
 
-## Build and run
+<p align="center">A native macOS player for watching local video and listening to music.</p>
 
-Use Xcode with Swift 6 and a macOS 14 or newer SDK. Install libmpv for development:
+<p align="center">
+  <a href="https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.0/Frameflow-0.1.0-arm64.dmg"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for_macOS-007AFF?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/hariswarreddy/frame-flow/releases/tag/v0.1.0"><img alt="GitHub prerelease v0.1.0" src="https://img.shields.io/github/v/release/hariswarreddy/frame-flow?include_prereleases"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
+</p>
+
+## Install on macOS
+
+**Requires Apple Silicon and macOS 27.2 or later.** The DMG includes the playback runtime.
+
+**Preview status.** The v0.1.0 binary is ad-hoc signed and unnotarized. Gatekeeper can block it when downloaded. The dependency source and notice review is still open. General installation is pending a cleared, signed, notarized release. [Release notes](https://github.com/hariswarreddy/frame-flow/releases/tag/v0.1.0) · [Source status](docs/dependencies-and-licensing.md)
+
+For a signed, notarized release, open the downloaded DMG, drag **Frameflow** to **Applications**, then open it from Applications. Open media with **⌘O**, drag files into the player, or use Finder’s **Open With** menu. [v0.1.0 SHA-256 file](https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.0/Frameflow-0.1.0-arm64.dmg.sha256)
+
+### Homebrew
+
+The tap is staged locally. These commands apply once `hariswarreddy/homebrew-tap` and a supported artifact are published.
 
 ```sh
-brew install mpv ffmpeg
+brew tap hariswarreddy/tap
+brew trust --cask hariswarreddy/tap/frameflow
+brew install --cask hariswarreddy/tap/frameflow
 ```
 
-The Xcode target defaults to the standard Homebrew prefix for its architecture. For a custom build, set `MPV_PREFIX=/path/to/prefix` with `include/mpv` and `lib/libmpv.dylib` underneath it. Set `FFMPEG_PREFIX` for a custom FFmpeg installation with libavformat, libavcodec, libavutil, and libswscale. The tests use the FFmpeg executable with `libx264` to generate local fixtures. Set `FRAMEFLOW_FFMPEG` to an alternate executable when building the test target if needed.
-
-1. Open `Frameflow.xcodeproj` in Xcode.
-2. Select the shared **Frameflow** scheme and **My Mac**.
-3. Press **⌘R** to build and run.
-
-From the repository root on an Apple Silicon Mac:
+Review the cask before granting trust. Homebrew requires explicit trust for third-party casks. macOS still checks the downloaded app independently. [Homebrew tap trust](https://docs.brew.sh/Tap-Trust)
 
 ```sh
-xcodebuild -project Frameflow.xcodeproj -scheme Frameflow \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode build
-open .build/xcode/Build/Products/Debug/Frameflow.app
-xcodebuild -project Frameflow.xcodeproj -scheme Frameflow \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode test
+brew upgrade --cask frameflow
+brew uninstall --cask frameflow
 ```
 
-## Standalone release candidate
+## Features
 
-Use the Apple Silicon release scripts to build the app, DMG and SHA-256 file. The packaged app includes its playback libraries. The effective macOS minimum is recorded in the packaged app's Info.plist. See the [build and install guide](docs/release.md).
+- **Video and music.** Watch in native fullscreen, select audio and subtitle tracks, and adjust playback from 0.25× to 4× with pitch correction.
+- **Timeline previews.** Hover over the seek bar to see video frames without moving playback.
+- **Queue and history.** Browse nearby media, search the queue, and resume unfinished videos from local history.
+- **Audio Studio.** Tune the ten-band EQ, use presets and dialogue enhancement, and save profiles for different outputs.
 
-Frameflow is licensed under [GPL-3.0-or-later](LICENSE). The candidate contains its dependency inventory and installed notices. See the [third-party notices](THIRD_PARTY_NOTICES.md) and [source distribution requirements](docs/dependencies-and-licensing.md).
+<p align="center">
+  <img src="docs/images/video.png" width="640" alt="Frameflow playing a local video with the thumbnail preview and media queue visible">
+</p>
 
-## Open media
+<details>
+<summary>Audio Studio screenshot</summary>
 
-Use **Open File** (⌘O) or **Open Folder** (⇧⌘O), drag local files and folders into the window, or choose **Open With → Frameflow** in Finder after installing the app. Folder selection lists recognized audio and video files directly inside the folder. Use **Frameflow → Settings** (⌘,) to include hidden files in future folder scans.
+![Frameflow Audio Studio with its equalizer and enhancements](docs/images/audio-studio.png)
 
-Opening a file starts playback and attempts to list supported media from its parent folder. macOS grants access to the file chosen in the picker. If it restricts access to the rest of the folder, use **Open Folder** to authorize that folder. The queue can filter by filename or media type, sort by name, date or known duration, shuffle, repeat and autoplay. Collapse it from the title bar to give the video more space.
-
-Move the pointer to reveal the video controls. Hover over the timeline for a frame preview. The seek commits when you release the slider. Music view uses embedded titles, artist, album and cover art when AVFoundation exposes them.
-
-The welcome screen shows recent media and videos you can continue watching. Resume uses the last saved position for unfinished videos at least five seconds in and three seconds from the end, when duration is known. Remove individual history entries from the welcome screen or clear all history and the thumbnail cache from Settings.
-
-## Audio Studio
-
-Open **Audio Studio** from the playback bar, the **Playback** menu, or **⌘⇧A**. Choose a factory preset or save your own, adjust the ten-band equalizer, and configure dynamics, dialogue, normalization, tone, and audio delay. **Processing** bypasses the studio effects and caps playback volume at 100% for a neutral comparison. The EQ chart estimates the band settings at 48 kHz.
-
-Volume stays within 0–100% until you explicitly enable amplification in the current output profile. Amplified playback is marked in orange and uses a digital peak limiter. Frameflow can follow the system output or select a device reported by libmpv. Assign each output to a speaker or headphone profile to restore its audio settings.
-
-See the [Phase 5 notes](docs/phase-5.md) for the filter architecture, measurements, and supported output behavior.
+</details>
 
 ## Keyboard shortcuts
 
@@ -82,20 +90,23 @@ Open the in-app reference with **⌘/**. Playback shortcuts yield to editing, fo
 | ⌘B / ⌘F | Toggle the queue / focus queue search |
 | ⌘, / ⌘/ | Open settings / the keyboard shortcut reference |
 
-See the [Phase 4 notes](docs/phase-4.md) for pipeline details, sandbox behavior and verification. Earlier comparisons are in the [Phase 2](docs/phase-2.md) and [Phase 3](docs/phase-3.md) notes.
+## Build from source
 
-## Source layout
+On an Apple Silicon Mac, install Xcode with Swift 6 and the playback dependencies for development.
 
-| Path | Responsibility |
-| --- | --- |
-| `Frameflow/App` | SwiftUI scenes, lifecycle, and native menu commands |
-| `Frameflow/Design` | Visual tokens and reusable controls |
-| `Frameflow/Features/Library` | Library view and observable state |
-| `Frameflow/Audio` | Audio Studio, DSP configuration, and Core Audio route monitoring |
-| `Frameflow/Media` | Local media intake, FFmpeg previews, and on-device history |
-| `Frameflow/Playback` | Playback contracts, libmpv client, and native video surface |
-| `Frameflow/Settings` | Settings scene and preferences |
-| `FrameflowTests` | Media intake, settings, playback, and native window integration tests |
-| `FrameflowUITests` | End-to-end native picker tests and app-window screenshots |
+```sh
+brew install mpv ffmpeg
+xcodebuild -project Frameflow.xcodeproj -scheme Frameflow \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/xcode build
+open .build/xcode/Build/Products/Debug/Frameflow.app
+```
 
-See [Contributing](CONTRIBUTING.md) and the [libmpv and licensing strategy](docs/dependencies-and-licensing.md).
+You can also open `Frameflow.xcodeproj`, select the shared **Frameflow** scheme and **My Mac**, then press **⌘R**. For custom installations set `MPV_PREFIX` and `FFMPEG_PREFIX`. Tests that generate fixtures use an FFmpeg executable with libx264. Set `FRAMEFLOW_FFMPEG` to use an alternate executable. [Release build guide](docs/release.md)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidance. Maintainers can follow the [distribution guide](docs/distribution.md) to review sources and stage tap updates.
+
+## License and acknowledgments
+
+Frameflow is licensed under [GPL-3.0-or-later](LICENSE). Playback and previews build on libmpv and FFmpeg. Their contributors and the other bundled components retain their own licenses and copyrights. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Dependency review and source availability](docs/dependencies-and-licensing.md)

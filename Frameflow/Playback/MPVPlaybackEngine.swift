@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 
 // Client API calls and mutable playback state belong to queue. The OpenGL
@@ -21,6 +22,13 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     private var playbackReady = false
     private var seekInFlight = false
     private var pendingFrameSteps = 0
+    private var studioSettings = StudioProfileSettings()
+    private var studioFilters = AudioFilterSession()
+    private var studioRevision: UInt64 = 0
+    private var restoreAfterAudioReconfig: DispatchWorkItem?
+    private var defaultOutputListener: AudioObjectPropertyListenerBlock?
+    private var requestedVolume = 100.0
+    private var configuredDelay = 0.0
 
     init() {
         (snapshots, stream) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -70,7 +78,10 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         if Self.command(handle, ["frame-step", String(count), "seek"]) >= 0 { seekInFlight = true }
     }
 
-    func adjustVolume(by value: Double) { adjust("volume", by: value, in: 0...100) }
+    func adjustVolume(by value: Double) {
+        guard value.isFinite else { return }
+        queue.async { self.applyVolume(self.requestedVolume + value) }
+    }
     func adjustSubtitleDelay(by value: Double) { adjust("sub-delay", by: value, in: -60...60) }
     func adjustSubtitleScale(by value: Double) { adjust("sub-scale", by: value, in: 0.25...4) }
 
@@ -126,7 +137,188 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     }
 
     func setVolume(_ volume: Double) {
-        setNumber("volume", volume, limits: 0...100)
+        guard volume.isFinite else { return }
+        queue.async { self.applyVolume(volume) }
+    }
+
+    func cancelAmplification() {
+        queue.async {
+            if self.requestedVolume > 100 { self.applyVolume(100, fade: false) }
+        }
+    }
+
+    func configureAudio(_ settings: StudioProfileSettings) {
+        queue.async {
+            self.studioSettings = settings
+            self.applyVolume(self.requestedVolume)
+        }
+    }
+
+    func selectAudioDevice(_ id: String) {
+        queue.async {
+            guard let handle = self.handle else { return }
+            guard id == "auto" || self.snapshot.audioRoute.devices.contains(where: { $0.id == id }) else {
+                self.snapshot.audioIssue = "That output is unavailable."
+                self.publish()
+                return
+            }
+            guard id != self.snapshot.audioRoute.selected else { return }
+            if self.requestedVolume > 100 { self.applyVolume(100, fade: false) }
+            if mpv_set_property_string(handle, "audio-device", id) < 0 {
+                self.snapshot.audioIssue = "Could not change the audio output."
+            } else {
+                self.snapshot.audioIssue = nil
+            }
+            self.refreshAudioRoute(handle)
+            self.publish()
+        }
+    }
+
+    private func applyVolume(_ value: Double, fade: Bool = true) {
+        guard let handle else { return }
+        let settings = studioSettings.enhancements.bounded
+        let maximum = studioSettings.amplificationAllowed && settings.enabled ? 200.0 : 100.0
+        requestedVolume = min(maximum, max(0, value))
+        var native = min(requestedVolume, 100)
+        _ = mpv_set_property(handle, "volume", MPV_FORMAT_DOUBLE, &native)
+
+        var delay = settings.enabled ? settings.delay : 0
+        if delay != configuredDelay,
+           mpv_set_property(handle, "audio-delay", MPV_FORMAT_DOUBLE, &delay) >= 0 {
+            configuredDelay = delay
+        }
+
+        studioRevision &+= 1
+        let revision = studioRevision
+        let target = AudioDSPPlan.make(settings, volume: requestedVolume)
+        let command: ([String]) -> Bool = { Self.command(handle, $0) >= 0 }
+        let prior = studioFilters.applied
+
+        if !fade {
+            guard studioFilters.install(target, command: command) else {
+                recoverNeutralAudio(handle)
+                return
+            }
+        } else if prior != target {
+            if let prior, let target, prior.stages == target.stages, playbackReady, snapshot.audioTrack != nil {
+                rampAudio(from: prior, to: target, revision: revision, step: 1)
+            } else if let prior, target == nil, playbackReady, snapshot.audioTrack != nil {
+                rampAudio(from: prior, to: prior.neutralized, revision: revision, step: 1, removeWhenDone: true)
+            } else if let target, playbackReady, snapshot.audioTrack != nil {
+                let starting = prior == nil ? target.neutralized : requestedVolume > 100
+                    ? (AudioDSPPlan.make(settings, volume: 100, protectPeaks: true) ?? target) : target
+                guard studioFilters.install(starting, command: command) else {
+                    recoverNeutralAudio(handle)
+                    return
+                }
+                if starting != target, starting.stages == target.stages {
+                    rampAudio(from: starting, to: target, revision: revision, step: 1, delay: .milliseconds(80))
+                }
+            } else if !studioFilters.install(target, command: command) {
+                recoverNeutralAudio(handle)
+                return
+            }
+        }
+
+        snapshot.volume = requestedVolume
+        snapshot.audioIssue = nil
+        publish()
+    }
+
+    private func rampAudio(from prior: AudioDSPPlan, to target: AudioDSPPlan, revision: UInt64, step: Int,
+                           delay: DispatchTimeInterval = .milliseconds(22), removeWhenDone: Bool = false) {
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.studioRevision == revision, let handle = self.handle else { return }
+            let plan = target.interpolate(from: prior, fraction: Double(step) / 4.0)
+            guard self.studioFilters.update(plan, command: { Self.command(handle, $0) >= 0 }) else {
+                self.recoverNeutralAudio(handle)
+                return
+            }
+            if step < 4 {
+                self.rampAudio(from: prior, to: target, revision: revision, step: step + 1, removeWhenDone: removeWhenDone)
+            } else if removeWhenDone, !self.studioFilters.install(nil, command: { Self.command(handle, $0) >= 0 }) {
+                self.recoverNeutralAudio(handle)
+            }
+        }
+    }
+
+    private func recoverNeutralAudio(_ handle: OpaquePointer) {
+        let removed = Self.command(handle, ["af", "remove", "@frameflow-studio"]) >= 0
+            || Self.command(handle, ["af", "clr"]) >= 0
+        if !removed {
+            _ = mpv_set_property_string(handle, "mute", "yes")
+            snapshot.muted = true
+        }
+        studioFilters = AudioFilterSession()
+        studioRevision &+= 1
+        requestedVolume = min(100, requestedVolume)
+        var volume = requestedVolume
+        _ = mpv_set_property(handle, "volume", MPV_FORMAT_DOUBLE, &volume)
+        var delay = 0.0
+        _ = mpv_set_property(handle, "audio-delay", MPV_FORMAT_DOUBLE, &delay)
+        configuredDelay = 0
+        snapshot.volume = volume
+        snapshot.audioIssue = removed ? "Audio processing could not be applied. Neutral playback resumed."
+            : "Audio was muted because the failed processing graph could not be removed."
+        publish()
+    }
+
+    private func refreshAudioRoute(_ handle: OpaquePointer) {
+        var node = mpv_node()
+        if mpv_get_property(handle, "audio-device-list", MPV_FORMAT_NODE, &node) >= 0 {
+            defer { mpv_free_node_contents(&node) }
+            if node.format == MPV_FORMAT_NODE_ARRAY, let list = node.u.list?.pointee {
+                snapshot.audioRoute.devices = (0..<Int(list.num)).compactMap { index in
+                    let child = list.values[index]
+                    guard child.format == MPV_FORMAT_NODE_MAP, let fields = child.u.list?.pointee else { return nil }
+                    var id: String?
+                    var description: String?
+                    for index in 0..<Int(fields.num) {
+                        guard let key = fields.keys[index] else { continue }
+                        switch String(cString: key) {
+                        case "name": id = Self.nodeString(fields.values[index])
+                        case "description": description = Self.nodeString(fields.values[index])
+                        default: break
+                        }
+                    }
+                    guard let id, id.hasPrefix("coreaudio/") else { return nil }
+                    return StudioAudioDevice(id: id, name: description ?? id)
+                }
+            }
+        }
+        let previous = snapshot.audioRoute.profileKey
+        snapshot.audioRoute.system = SystemAudioOutput.current()
+        var selected = Self.string(handle, "audio-device") ?? "auto"
+        if selected != "auto" && !snapshot.audioRoute.devices.contains(where: { $0.id == selected }) {
+            if requestedVolume > 100 { applyVolume(100, fade: false) }
+            _ = mpv_set_property_string(handle, "audio-device", "auto")
+            selected = "auto"
+            snapshot.audioIssue = "The previous output is unavailable. Following the system output."
+        }
+        snapshot.audioRoute.selected = selected
+        snapshot.audioRoute.driver = Self.string(handle, "current-ao")
+        if previous != snapshot.audioRoute.profileKey, requestedVolume > 100 { applyVolume(100, fade: false) }
+    }
+
+    private func audioReconfigured(_ handle: OpaquePointer) {
+        snapshot.audioRoute.driver = Self.string(handle, "current-ao")
+        if snapshot.audioRoute.driver == "null", snapshot.audioRoute.selected != "auto" {
+            if requestedVolume > 100 { applyVolume(100, fade: false) }
+            _ = mpv_set_property_string(handle, "audio-device", "auto")
+            refreshAudioRoute(handle)
+            snapshot.audioIssue = "The selected output failed. Following the system output."
+        }
+        restoreAfterAudioReconfig?.cancel()
+        guard studioFilters.applied != studioFilters.installed else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.playbackReady, let handle = self.handle,
+                  self.snapshot.audioTrack != nil else { return }
+            if !self.studioFilters.reapply(command: { Self.command(handle, $0) >= 0 }) {
+                self.recoverNeutralAudio(handle)
+            }
+        }
+        restoreAfterAudioReconfig = work
+        queue.asyncAfter(deadline: .now() + .milliseconds(120), execute: work)
     }
 
     func setMuted(_ muted: Bool) {
@@ -163,6 +355,10 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                     hardwareDecoder: handle.flatMap { Self.string($0, "hwdec-current") },
                     pitchCorrection: handle.flatMap { Self.flag($0, "audio-pitch-correction") },
                     audioOutput: handle.flatMap { Self.string($0, "current-ao") },
+                    audioFilter: handle.flatMap { Self.string($0, "af") },
+                    nativeVolume: handle.flatMap { Self.number($0, "volume") },
+                    audioDelay: handle.flatMap { Self.number($0, "audio-delay") },
+                    avSync: handle.flatMap { Self.number($0, "avsync") },
                     position: handle.flatMap { Self.number($0, "time-pos") },
                     videoDrops: handle.flatMap { Self.integer($0, "frame-drop-count") },
                     decoderDrops: handle.flatMap { Self.integer($0, "decoder-frame-drop-count") },
@@ -180,7 +376,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
         do {
             for (name, value) in [
-                ("config", "no"), ("idle", "yes"), ("vo", "libmpv"), ("ao", "coreaudio"),
+                ("config", "no"), ("idle", "yes"), ("vo", "libmpv"), ("audio-fallback-to-null", "yes"),
                 ("hwdec", "videotoolbox-copy"), ("audio-pitch-correction", "yes"),
                 ("volume-max", "100"), ("input-default-bindings", "no"), ("osc", "no"),
                 ("load-scripts", "no"), ("ytdl", "no"), ("autoload-files", "no"),
@@ -203,10 +399,21 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
         for (index, property) in [
             "time-pos", "duration", "pause", "speed", "volume", "mute",
-            "track-list", "vid", "seeking", "idle-active", "sub-delay", "sub-scale"
+            "track-list", "vid", "seeking", "idle-active", "sub-delay", "sub-scale", "audio-device-list", "audio-device"
         ].enumerated() {
             _ = mpv_observe_property(handle, UInt64(index), property, MPV_FORMAT_NONE)
         }
+        refreshAudioRoute(handle)
+        var address = SystemAudioOutput.defaultAddress
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self, let handle = self.handle else { return }
+            self.refreshAudioRoute(handle)
+            self.publish()
+        }
+        if AudioObjectAddPropertyListenerBlock(SystemAudioOutput.system, &address, queue, listener) == noErr {
+            defaultOutputListener = listener
+        }
+        publish()
     }
 
     private func open(_ item: MediaItem, start: Double? = nil) {
@@ -219,6 +426,9 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         _ = Self.command(handle, ["stop"])
         requestedID = nil
         resetMedia()
+        studioRevision &+= 1
+        let plan = AudioDSPPlan.make(studioSettings.enhancements, volume: requestedVolume)
+        if !studioFilters.install(plan, command: { Self.command(handle, $0) >= 0 }) { recoverNeutralAudio(handle) }
         self.item = item
         snapshot.mediaURL = item.id
 
@@ -271,6 +481,8 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                     snapshot.seeking = Self.flag(handle, "seeking") ?? false
                     serviceFrameSteps(handle)
                 }
+            case MPV_EVENT_AUDIO_RECONFIG:
+                audioReconfigured(handle)
             case MPV_EVENT_END_FILE:
                 if let end = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee {
                     endFile(end, handle: handle)
@@ -315,7 +527,9 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         case "speed":
             snapshot.speed = Self.number(handle, property) ?? snapshot.speed
         case "volume":
-            snapshot.volume = Self.number(handle, property) ?? snapshot.volume
+            if requestedVolume <= 100 { snapshot.volume = Self.number(handle, property) ?? snapshot.volume }
+        case "audio-device-list", "audio-device":
+            refreshAudioRoute(handle)
         case "sub-delay":
             snapshot.subtitleDelay = Self.number(handle, property) ?? snapshot.subtitleDelay
         case "sub-scale":
@@ -440,6 +654,12 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     }
 
     private func tearDown() {
+        if let listener = defaultOutputListener {
+            var address = SystemAudioOutput.defaultAddress
+            AudioObjectRemovePropertyListenerBlock(SystemAudioOutput.system, &address, queue, listener)
+            defaultOutputListener = nil
+        }
+        restoreAfterAudioReconfig?.cancel()
         guard let handle else {
             stream.finish()
             return

@@ -34,3 +34,12 @@ SUBTITLE
 "$ffmpeg" -hide_banner -loglevel error -y \
     -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 2 "$output_dir/Audio.wav"
 printf 'Invalid media fixture\n' > "$output_dir/Invalid.mp4"
+
+"$ffmpeg" -hide_banner -loglevel error -y \
+    -f lavfi -i 'aevalsrc=0.18*(sin(2*PI*261.63*t)+0.7*sin(2*PI*329.63*t)+0.5*sin(2*PI*392*t))*(0.6+0.35*sin(2*PI*0.8*t)):s=48000:d=2.5' \
+    -c:a pcm_s16le "$output_dir/StudioMusic.wav"
+
+if ! /usr/bin/say -v Fred -o "$output_dir/StudioSpeech.aiff" \
+    'Frameflow checks speech dynamics. Quiet words and strong vowels share this short recording.'; then
+    echo 'The optional local speech fixture is unavailable.'
+fi

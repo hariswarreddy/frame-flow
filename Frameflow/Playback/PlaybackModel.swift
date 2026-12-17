@@ -54,10 +54,12 @@ final class PlaybackModel {
     @ObservationIgnored private var previousSubtitle: Int64?
     let engine: MPVPlaybackEngine
     let history: PlaybackHistory?
+    let audioStudio: AudioStudio
 
-    init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil) {
+    init(engine: MPVPlaybackEngine = MPVPlaybackEngine(), history: PlaybackHistory? = nil, audioDefaults: UserDefaults? = nil) {
         self.engine = engine
         self.history = history
+        audioStudio = AudioStudio(engine: engine, defaults: audioDefaults)
         let snapshots = engine.snapshots
         observation = Task { [weak self] in
             for await snapshot in snapshots {
@@ -213,6 +215,7 @@ final class PlaybackModel {
     }
 
     private func apply(_ snapshot: PlaybackSnapshot) {
+        audioStudio.receive(route: snapshot.audioRoute, issue: snapshot.audioIssue)
         if let item, snapshot.mediaURL != item.id { return }
         let was = transport.status
         let nextTransport = PlayerTransport(snapshot)

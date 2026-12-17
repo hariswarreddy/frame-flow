@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 struct FrameflowApp: App {
     @State private var library = LibraryModel()
-    @State private var playback = PlaybackModel(history: PlaybackHistory())
+    @State private var playback = PlaybackModel(history: PlaybackHistory(), audioDefaults: Self.audioDefaults)
     @State private var settings = AppSettings()
     @State private var chrome = PlayerChrome()
     @State private var playerWindow = PlayerWindow()
@@ -20,6 +20,7 @@ struct FrameflowApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playback.checkpoint(force: true)
                     playback.history?.flush()
+                    playback.audioStudio.persist()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -37,6 +38,7 @@ struct FrameflowApp: App {
                     .disabled(library.neighbor(of: playback.item, offset: 1) == nil)
                 Divider()
                 menu(.externalSubtitle, action: subtitle).disabled(!playback.transport.active)
+                menu(.audioStudio) { openWindow(id: "audio-studio") }
                 Button("Toggle Fullscreen", action: playerWindow.toggleFullscreen)
             }
             CommandGroup(after: .toolbar) {
@@ -54,10 +56,22 @@ struct FrameflowApp: App {
         }
         .defaultSize(width: 460, height: 560)
 
+        Window("Audio Studio", id: "audio-studio") {
+            AudioStudioView(playback: playback, studio: playback.audioStudio).preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 655, height: 855)
+
         Settings {
             SettingsView(settings: settings, history: playback.history)
                 .preferredColorScheme(.dark)
         }
+    }
+
+    private static var audioDefaults: UserDefaults? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["FRAMEFLOW_UI_TEST_HISTORY"] != nil { return nil }
+        #endif
+        return .standard
     }
 
     private func menu(_ action: PlayerAction, action perform: @escaping () -> Void) -> some View {

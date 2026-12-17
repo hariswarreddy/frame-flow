@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PlaybackHUD: View {
     private enum Focus: Hashable {
-        case previous, rewind, play, forward, next, stop, mute, volume, rate, audio, subtitles, fullscreen
+        case previous, rewind, play, forward, next, stop, mute, volume, rate, audio, studio, subtitles, fullscreen
     }
 
     let playback: PlaybackModel
@@ -12,6 +12,7 @@ struct PlaybackHUD: View {
     let compact: Bool
     let preview: TimelinePreview
 
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var focus: Focus?
     @State private var volumePreview: Double?
 
@@ -106,6 +107,9 @@ struct PlaybackHUD: View {
             }
 
             track(.audio, title: "Audio Tracks", symbol: "waveform", popover: .audio, focus: .audio)
+            icon("Audio Studio", "slider.horizontal.3", focus: .studio, id: "audio-studio") {
+                openWindow(id: "audio-studio")
+            }
             track(.subtitle, title: "Subtitles", symbol: "captions.bubble", popover: .subtitles, focus: .subtitles)
             icon(chrome.fullscreen ? "Exit Fullscreen" : "Enter Fullscreen",
                  chrome.fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
@@ -116,21 +120,22 @@ struct PlaybackHUD: View {
 
     private var volume: some View {
         Slider(value: Binding(
-            get: { volumePreview ?? transport.volume },
+            get: { min(volumePreview ?? transport.volume, playback.audioStudio.volumeMaximum) },
             set: { value in
                 if volumePreview != nil { volumePreview = value }
                 playback.engine.setVolume(value)
             }
-        ), in: 0...100, onEditingChanged: { editing in
+        ), in: 0...playback.audioStudio.volumeMaximum, onEditingChanged: { editing in
             volumePreview = editing ? transport.volume : nil
             chrome.set(.volume, active: editing)
         }) { Text("Volume") }
             .labelsHidden()
             .controlSize(.small)
-            .tint(FrameflowTheme.accent)
+            .tint(transport.volume > 100 ? .orange : FrameflowTheme.accent)
             .focused($focus, equals: .volume)
             .frame(width: 58)
             .help("Volume")
+            .accessibilityValue("\(Int(transport.volume.rounded()))%")
             .accessibilityIdentifier("volume")
     }
 

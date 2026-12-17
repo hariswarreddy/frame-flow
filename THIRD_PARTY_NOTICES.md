@@ -6,4 +6,4 @@ The development snapshot uses mpv 0.42.0_1 and FFmpeg 9.1_1 from Homebrew. The m
 
 The inventory and recipes are provenance records. Public distribution requires a reviewed, matching corresponding-source archive and complete notices. See `docs/dependencies-and-licensing.md` in the source repository for the distribution procedure.
 
-The v0.1.0 distribution review prepared matching upstream inputs from the exact bundled recipes and verified the shipped notice files against the binary inventory. The local review archive and outstanding provenance, notice and relinking work are documented in [Dependency licensing and source availability](docs/dependencies-and-licensing.md).
+The distribution review prepared matching upstream inputs from the exact bundled recipes and verified the shipped notice files against the binary inventory. The local review archive and outstanding provenance, notice and relinking work are documented in [Dependency licensing and source availability](docs/dependencies-and-licensing.md).

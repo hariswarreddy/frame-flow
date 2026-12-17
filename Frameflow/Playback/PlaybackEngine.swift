@@ -35,6 +35,7 @@ struct PlaybackSnapshot: Equatable, Sendable {
     var audioIssue: String?
     var hasVideo = false
     var seeking = false
+    var settledSeekID: UUID?
     var tracks: [PlaybackTrack] = []
     var audioTrack: Int64?
     var subtitleTrack: Int64?

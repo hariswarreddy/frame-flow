@@ -44,6 +44,8 @@ final class PlaybackModel {
     private(set) var item: MediaItem?
     private(set) var transport = PlayerTransport()
     private(set) var timeline = PlayerTimeline()
+    private var pendingSeek: (id: UUID, position: Double)?
+    var displayedPosition: Double { pendingSeek?.position ?? timeline.position }
     private(set) var media = MediaPresentation()
     @ObservationIgnored private var observation: Task<Void, Never>?
     @ObservationIgnored private var metadataTask: Task<Void, Never>?
@@ -115,6 +117,7 @@ final class PlaybackModel {
         reportedPlayback = false
         previousSubtitle = nil
         self.item = item
+        pendingSeek = nil
         let shouldResume = settings?.resumePlayback ?? true
         let explicitStart = shouldResume ? resume : 0
         let start = explicitStart ?? history?.entry(for: item.id)?.resumePosition
@@ -169,9 +172,14 @@ final class PlaybackModel {
         }
     }
 
-    func seek(by seconds: Double) {
-        guard transport.active else { return }
-        engine.seekRelative(seconds)
+    func seek(by seconds: Double) { seek(to: displayedPosition + seconds) }
+
+    func seek(to seconds: Double) {
+        guard transport.active, seconds.isFinite else { return }
+        let position = max(0, min(seconds, timeline.duration ?? seconds))
+        let request = UUID()
+        pendingSeek = (request, position)
+        engine.seek(to: position, requestID: request)
     }
 
     func adjustVolume(by amount: Double) {
@@ -263,6 +271,9 @@ final class PlaybackModel {
         if videoEligibilityChanged { refreshPowerAssertion() }
         let nextTimeline = PlayerTimeline(position: snapshot.position, duration: snapshot.duration)
         if nextTimeline != timeline, snapshot.status != .loading { timeline = nextTimeline }
+        if let pendingSeek, snapshot.settledSeekID == pendingSeek.id || !nextTransport.active {
+            self.pendingSeek = nil
+        }
         if !reportedPlayback, snapshot.status == .playing, snapshot.position > 0.15 {
             reportedPlayback = true
             Self.logger.notice("Local media playback advanced")

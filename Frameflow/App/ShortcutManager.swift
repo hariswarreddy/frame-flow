@@ -247,7 +247,7 @@ final class ShortcutManager {
             chrome.showFeedback(item.name)
         case .seekFraction(let fraction):
             guard playback.transport.active, let duration = playback.timeline.duration, duration > 0 else { return false }
-            playback.engine.seek(to: duration * fraction)
+            playback.seek(to: duration * fraction)
             chrome.showFeedback("Seek to \(Int(fraction * 100))%")
         case .frame(let back):
             guard playback.transport.status == .paused, playback.videoVisible else { return false }

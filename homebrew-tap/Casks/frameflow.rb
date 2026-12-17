@@ -1,6 +1,6 @@
 cask "frameflow" do
-  version "0.1.0"
-  sha256 "acd82b647d3e32c3de27aa8b8203f6f108a9858ba9ddec995954d3e171ba2b37"
+  version "0.1.1"
+  sha256 "b66564fae142f494767d00e243136498592fac0df368f45ac879278d134a6cbe"
 
   url "https://github.com/hariswarreddy/frame-flow/releases/download/v#{version}/Frameflow-#{version}-arm64.dmg"
   name "Frameflow"

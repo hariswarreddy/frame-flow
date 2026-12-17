@@ -1,6 +1,6 @@
 # Frameflow Homebrew tap
 
-Staged for `hariswarreddy/homebrew-tap`. Frameflow requires an Apple Silicon Mac with macOS 27.2 or later. The v0.1.0 preview is ad-hoc signed and unnotarized. Public tap installation is pending a signed, notarized distribution and reviewed corresponding sources.
+Staged for `hariswarreddy/homebrew-tap`. Frameflow requires an Apple Silicon Mac with macOS 27.2 or later. The v0.1.1 cask is staged for an unpublished, ad-hoc signed and unnotarized candidate. Public tap installation is pending a signed, notarized distribution and reviewed corresponding sources.
 
 Once the tap and a supported artifact are published, review the cask and run:
 

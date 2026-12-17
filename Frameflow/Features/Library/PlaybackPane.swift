@@ -58,7 +58,7 @@ struct PlaybackPane: View {
         .overlay { TimelinePreviewLayer(preview: preview) }
         .overlay(alignment: .top) { ShortcutFeedback(chrome: chrome) }
         .clipped()
-        .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: { compactControls = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 555 } action: { compactControls = $0 }
     }
 
     private var fade: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.17) }

@@ -4,6 +4,7 @@ import SwiftUI
 enum PlayerAction: Equatable {
     case togglePlayback, seek(Double), navigate(Int), seekFraction(Double), frame(Bool), holdRate
     case volume(Double), mute, audioCycle, audioPicker, subtitles(Bool), externalSubtitle
+    case audioStudio, dialogue, night
     case subtitleDelay(Double), subtitleSize(Double), rate(Double), resetRate
     case fullscreen, escape, openFile, openFolder, queue, search, preferences, reference
 
@@ -108,7 +109,10 @@ enum ShortcutCatalog {
         ("Audio", [
             .init(.volume(5), "Increase Volume", .up), .init(.volume(-5), "Decrease Volume", .down),
             .init(.mute, "Toggle Mute", .init("m")), .init(.audioCycle, "Cycle Audio Tracks", .init("a")),
-            .init(.audioPicker, "Open Audio Track Selector", .init("a"), .shift)
+            .init(.audioPicker, "Open Audio Track Selector", .init("a"), .shift),
+            .init(.audioStudio, "Audio Studio", .init("a"), [.command, .shift], native: true),
+            .init(.dialogue, "Toggle Dialogue Enhancement", .init("d")),
+            .init(.night, "Toggle Night Listening", .init("n"))
         ]),
         ("Subtitles", [
             .init(.subtitles(false), "Toggle Subtitles", .init("c")), .init(.subtitles(true), "Cycle Subtitle Tracks", .init("c"), .shift),
@@ -215,13 +219,19 @@ final class ShortcutManager {
             heldKey = event.keyCode
             chrome.showFeedback("Speed \(rate(min(4, max(2, playback.transport.speed * 2))))")
         case .volume(let amount):
-            let volume = min(100, max(0, (predictedVolume ?? playback.transport.volume) + amount))
+            let volume = min(playback.audioStudio.volumeMaximum, max(0, (predictedVolume ?? playback.transport.volume) + amount))
             predictedVolume = volume
             playback.engine.setVolume(volume)
             chrome.showFeedback("Volume \(Int(volume.rounded()))%")
         case .mute:
             playback.toggleMute()
             chrome.showFeedback(playback.transport.muted ? "Unmuted" : "Muted")
+        case .dialogue:
+            guard playback.transport.active, playback.transport.audioTrack != nil else { return false }
+            chrome.showFeedback(playback.audioStudio.toggleDialogue() ? "Dialogue On" : "Dialogue Off")
+        case .night:
+            guard playback.transport.active, playback.transport.audioTrack != nil else { return false }
+            chrome.showFeedback(playback.audioStudio.toggleNight() ? "Night Listening On" : "Night Listening Off")
         case .audioCycle:
             if let title = playback.cycleAudio() { chrome.showFeedback("Audio: \(title)") }
         case .audioPicker:

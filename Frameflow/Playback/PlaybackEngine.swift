@@ -31,6 +31,8 @@ struct PlaybackSnapshot: Equatable, Sendable {
     var speed = 1.0
     var volume = 100.0
     var muted = false
+    var audioRoute = StudioAudioRoute()
+    var audioIssue: String?
     var hasVideo = false
     var seeking = false
     var tracks: [PlaybackTrack] = []
@@ -43,6 +45,10 @@ struct PlaybackDiagnostics: Sendable {
     let hardwareDecoder: String?
     let pitchCorrection: Bool?
     let audioOutput: String?
+    let audioFilter: String?
+    let nativeVolume: Double?
+    let audioDelay: Double?
+    let avSync: Double?
     let position: Double?
     let videoDrops: Int64?
     let decoderDrops: Int64?

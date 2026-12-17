@@ -49,6 +49,9 @@ struct LibraryView: View {
         }
         .onChange(of: voiceOver, initial: true) { _, value in chrome.set(.accessibility, active: value) }
         .onChange(of: playback.item?.id) { chrome.reveal() }
+        .onChange(of: playback.audioStudio.issue) { _, issue in
+            if let issue { chrome.showFeedback(issue) }
+        }
         .onChange(of: playback.transport.status) { _, status in
             if status == .ended, let next = model.nextAfterCompletion(playback.item) {
                 playback.play(next, resume: 0)

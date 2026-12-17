@@ -157,6 +157,50 @@ final class FrameflowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["music-title"].exists)
     }
 
+    func testCaptureAudioStudioWithLivePreset() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["FRAMEFLOW_UI_TEST_HISTORY"] = UUID().uuidString
+        app.launch()
+        let fixtures = try copyFixturesForPicker()
+        defer { try? FileManager.default.removeItem(at: fixtures) }
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        choose(fixtures, in: app)
+
+        let audio = app.buttons["queue-Golden Hour.mp3"]
+        XCTAssertTrue(audio.waitForExistence(timeout: 6))
+        audio.click()
+        XCTAssertTrue(app.staticTexts["music-title"].waitForExistence(timeout: 5))
+
+        let button = app.buttons["audio-studio"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.click()
+
+        let panel = app.windows.containing(.any, identifier: "studio-eq").firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 6), app.debugDescription)
+        let presets = panel.descendants(matching: .any).matching(identifier: "studio-presets").firstMatch
+        XCTAssertTrue(presets.waitForExistence(timeout: 5))
+        presets.click()
+        let cinema = app.menuItems["Cinema"].firstMatch
+        XCTAssertTrue(cinema.waitForExistence(timeout: 5), app.debugDescription)
+        cinema.click()
+
+        let band = panel.sliders["studio-band-63"]
+        XCTAssertTrue(band.waitForExistence(timeout: 5))
+        XCTAssertTrue(panel.descendants(matching: .any).matching(identifier: "studio-dialogue").firstMatch.exists)
+        capture("08-audio-studio", window: panel)
+
+        panel.descendants(matching: .any).matching(identifier: "studio-amplification").firstMatch.click()
+        let consent = app.buttons["Enable Amplification"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        consent.click()
+        let gain = panel.sliders["studio-volume"]
+        gain.adjust(toNormalizedSliderPosition: 0.75)
+        let amplified = panel.staticTexts["Amplified"]
+        XCTAssertTrue(amplified.waitForExistence(timeout: 5), panel.debugDescription)
+        capture("09-audio-studio-amplified", window: panel)
+    }
+
     private func seconds(_ value: Any?) -> Int {
         guard let text = value as? String else { return -1 }
         let parts = text.split(separator: ":")

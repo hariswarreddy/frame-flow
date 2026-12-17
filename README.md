@@ -38,6 +38,14 @@ Move the pointer to reveal the video controls. Hover over the timeline for a fra
 
 The welcome screen shows recent media and videos you can continue watching. Resume uses the last saved position for unfinished videos at least five seconds in and three seconds from the end, when duration is known. Remove individual history entries from the welcome screen or clear all history and the thumbnail cache from Settings.
 
+## Audio Studio
+
+Open **Audio Studio** from the playback bar, the **Playback** menu, or **⌘⇧A**. Choose a factory preset or save your own, adjust the ten-band equalizer, and configure dynamics, dialogue, normalization, tone, and audio delay. **Processing** bypasses the studio effects and caps playback volume at 100% for a neutral comparison. The EQ chart estimates the band settings at 48 kHz.
+
+Volume stays within 0–100% until you explicitly enable amplification in the current output profile. Amplified playback is marked in orange and uses a digital peak limiter. Frameflow can follow the system output or select a device reported by libmpv. Assign each output to a speaker or headphone profile to restore its audio settings.
+
+See the [Phase 5 notes](docs/phase-5.md) for the filter architecture, measurements, and supported output behavior.
+
 ## Keyboard shortcuts
 
 Open the in-app reference with **⌘/**. Playback shortcuts yield to editing, focused controls, sheets, native menus, popovers and VoiceOver.
@@ -55,6 +63,8 @@ Open the in-app reference with **⌘/**. Playback shortcuts yield to editing, fo
 | ↑ / ↓ | Adjust volume by five percentage points |
 | M | Mute or unmute |
 | A / ⇧A | Cycle audio tracks / open the audio selector |
+| ⌘⇧A | Open Audio Studio |
+| D / N | Toggle dialogue enhancement / Night Listening |
 | C / ⇧C | Toggle / cycle subtitles |
 | ⌘⇧S | Open an external subtitle file |
 | G / H | Decrease / increase subtitle delay by 100 ms |
@@ -77,6 +87,7 @@ See the [Phase 4 notes](docs/phase-4.md) for pipeline details, sandbox behavior 
 | `Frameflow/App` | SwiftUI scenes, lifecycle, and native menu commands |
 | `Frameflow/Design` | Visual tokens and reusable controls |
 | `Frameflow/Features/Library` | Library view and observable state |
+| `Frameflow/Audio` | Audio Studio, DSP configuration, and Core Audio route monitoring |
 | `Frameflow/Media` | Local media intake, FFmpeg previews, and on-device history |
 | `Frameflow/Playback` | Playback contracts, libmpv client, and native video surface |
 | `Frameflow/Settings` | Settings scene and preferences |

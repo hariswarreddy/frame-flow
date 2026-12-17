@@ -7,11 +7,7 @@
 <p align="center">A native macOS player for watching local video and listening to music.</p>
 
 <p align="center">
-  <a href="https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.0/Frameflow-0.1.0-arm64.dmg"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for_macOS-007AFF?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/hariswarreddy/frame-flow/releases/tag/v0.1.0"><img alt="GitHub prerelease v0.1.0" src="https://img.shields.io/github/v/release/hariswarreddy/frame-flow?include_prereleases"></a>
+  <a href="https://github.com/hariswarreddy/frame-flow/releases"><img alt="Published GitHub releases" src="https://img.shields.io/github/v/release/hariswarreddy/frame-flow?include_prereleases"></a>
   <a href="LICENSE"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
 </p>
 
@@ -19,9 +15,9 @@
 
 **Requires Apple Silicon and macOS 27.2 or later.** The DMG includes the playback runtime.
 
-**Preview status.** The v0.1.0 binary is ad-hoc signed and unnotarized. Gatekeeper can block it when downloaded. The dependency source and notice review is still open. General installation is pending a cleared, signed, notarized release. [Release notes](https://github.com/hariswarreddy/frame-flow/releases/tag/v0.1.0) · [Source status](docs/dependencies-and-licensing.md)
+**v0.1.1 is unpublished.** The release candidate is ad-hoc signed and unnotarized. Public distribution is pending corresponding-source review, signing and notarization. [Draft release notes](docs/releases/v0.1.1.md) · [Source status](docs/dependencies-and-licensing.md)
 
-For a signed, notarized release, open the downloaded DMG, drag **Frameflow** to **Applications**, then open it from Applications. Open media with **⌘O**, drag files into the player, or use Finder’s **Open With** menu. [v0.1.0 SHA-256 file](https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.0/Frameflow-0.1.0-arm64.dmg.sha256)
+The planned asset is [Frameflow-0.1.1-arm64.dmg (unpublished)](https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.1/Frameflow-0.1.1-arm64.dmg). Once a signed, notarized release is available, open the DMG, drag **Frameflow** to **Applications**, then open it from Applications. Open media with **⌘O**, drag files into the player, or use Finder’s **Open With** menu.
 
 ### Homebrew
 
@@ -43,20 +39,14 @@ brew uninstall --cask frameflow
 ## Features
 
 - **Video and music.** Watch in native fullscreen, select audio and subtitle tracks, and adjust playback from 0.25× to 4× with pitch correction.
-- **Timeline previews.** Hover over the seek bar to see video frames without moving playback.
+- **Floating playback controls.** Drag the panel to reposition it. Play/Pause and 10-second seek buttons stay centered, with configurable auto-hide and automatic display sleep prevention during video playback.
+- **Timeline previews and seeking.** Browse Retina previews without moving playback. The timeline holds the requested position while a seek completes.
+- **Custom shortcuts.** Search, reassign and reset playback shortcuts in Settings.
+- **Update checks.** Frameflow can check the public GitHub release list at startup. Use **Settings → Updates** to turn off automatic checks or include previews, and **Frameflow → Check for Updates** to check manually. Downloads open on GitHub.
 - **Queue and history.** Browse nearby media, search the queue, and resume unfinished videos from local history.
 - **Audio Studio.** Tune the ten-band EQ, use presets and dialogue enhancement, and save profiles for different outputs.
 
-<p align="center">
-  <img src="docs/images/video.png" width="640" alt="Frameflow playing a local video with the thumbnail preview and media queue visible">
-</p>
-
-<details>
-<summary>Audio Studio screenshot</summary>
-
 ![Frameflow Audio Studio with its equalizer and enhancements](docs/images/audio-studio.png)
-
-</details>
 
 ## Keyboard shortcuts
 

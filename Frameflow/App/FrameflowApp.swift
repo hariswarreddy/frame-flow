@@ -8,8 +8,10 @@ struct FrameflowApp: App {
     @State private var settings: AppSettings
     @State private var chrome: PlayerChrome
     @State private var playerWindow = PlayerWindow()
+    @State private var updates = UpdateChecker()
     @NSApplicationDelegateAdaptor(MediaOpenDelegate.self) private var mediaOpen
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     init() {
         let settings = AppSettings()
@@ -24,6 +26,18 @@ struct FrameflowApp: App {
         Window("Frameflow", id: "library") {
             LibraryView(model: library, playback: playback, settings: settings, chrome: chrome, playerWindow: playerWindow)
                 .preferredColorScheme(.dark)
+                .overlay(alignment: .topTrailing) {
+                    if let offer = updates.notice, !playback.transport.active, playback.transport.status != .loading {
+                        UpdateOfferView(updates: updates, offer: offer)
+                            .padding(14)
+                            .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border) }
+                            .frame(width: 382)
+                            .padding(.top, chrome.fullscreen ? 14 : 52)
+                            .padding(.trailing, 16)
+                    }
+                }
+                .task { await updates.check() }
                 .onAppear {
                     mediaOpen.connect { urls in
                         openWindow(id: "library")
@@ -43,6 +57,13 @@ struct FrameflowApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1060, height: 680)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    updates.showUpdatesSettings = true
+                    openSettings()
+                    Task { await updates.check(manually: true) }
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 menu(.openFile) { open(.files) }
                 menu(.openFolder) { open(.folder) }
@@ -79,7 +100,7 @@ struct FrameflowApp: App {
         .defaultSize(width: 655, height: 855)
 
         Settings {
-            SettingsView(settings: settings, history: playback.history)
+            SettingsView(settings: settings, history: playback.history, updates: updates)
                 .preferredColorScheme(.dark)
         }
     }

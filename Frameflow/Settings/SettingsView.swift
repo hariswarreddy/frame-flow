@@ -3,17 +3,33 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let history: PlaybackHistory?
+    let updates: UpdateChecker
+    private enum Tab { case general, playback, shortcuts, updates }
+    @State private var tab = Tab.general
     @State private var confirmClearHistory = false
     @State private var clearingCache = false
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("General", systemImage: "gearshape") }
-            playback.tabItem { Label("Playback", systemImage: "play.circle") }
+        TabView(selection: $tab) {
+            general.tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
+            playback.tabItem { Label("Playback", systemImage: "play.circle") }.tag(Tab.playback)
             ShortcutReferenceView(settings: settings, editable: true)
                 .tabItem { Label("Shortcuts", systemImage: "keyboard") }
+                .tag(Tab.shortcuts)
+            UpdatesSettingsView(updates: updates)
+                .tabItem { Label("Updates", systemImage: "arrow.trianglehead.clockwise") }
+                .tag(Tab.updates)
         }
         .frame(width: 560, height: 480)
+        .onAppear { selectUpdatesIfRequested() }
+        .onChange(of: updates.showUpdatesSettings) { selectUpdatesIfRequested() }
+    }
+
+    private func selectUpdatesIfRequested() {
+        if updates.showUpdatesSettings {
+            tab = .updates
+            updates.showUpdatesSettings = false
+        }
     }
 
     private var general: some View {
@@ -69,6 +85,72 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct UpdatesSettingsView: View {
+    @Bindable var updates: UpdateChecker
+
+    var body: some View {
+        Form {
+            Section("Update Preferences") {
+                Toggle("Automatically check for updates", isOn: $updates.automatic)
+                Picker("Release Channel", selection: $updates.channel) {
+                    ForEach(UpdateChannel.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Text("Frameflow checks GitHub at startup at most once every 24 hours.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Check for Updates") {
+                LabeledContent("Installed Version", value: updates.currentVersion)
+                Button("Check Now") { Task { await updates.check(manually: true) } }
+                    .disabled(updates.status == .checking)
+                switch updates.status {
+                case .idle: EmptyView()
+                case .checking: ProgressView("Checking GitHub…").controlSize(.small)
+                case .current: Text("No compatible update is available.").foregroundStyle(.secondary)
+                case .unavailable: Text("Couldn’t check for updates. Try again later.").foregroundStyle(.secondary)
+                case .available(let offer): UpdateOfferView(updates: updates, offer: offer)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct UpdateOfferView: View {
+    let updates: UpdateChecker
+    let offer: UpdateOffer
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(offer.isPreview ? "Frameflow Preview Available" : "Frameflow Update Available",
+                  systemImage: "arrow.down.circle.fill")
+                .font(.headline)
+                .foregroundStyle(FrameflowTheme.accent)
+            Text("Installed \(updates.currentVersion)  ·  Available \(offer.version.description)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            ScrollView {
+                Text(verbatim: offer.notes.isEmpty ? "Release notes are available on GitHub." : offer.notes)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: 100)
+            HStack {
+                Button("Download Update") {
+                    openURL(offer.page)
+                    updates.dismissNotice()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(FrameflowTheme.accent)
+                Button("Remind Me Later") { updates.remindLater(offer) }
+                Button("Skip This Version") { updates.skip(offer) }
+            }
+            .controlSize(.small)
+        }
     }
 }
 

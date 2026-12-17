@@ -21,6 +21,14 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     private var positionUpdatePending = false
     private var playbackReady = false
     private var seekInFlight = false
+    private struct SeekRequest {
+        let id: UUID
+        let target: Double
+        var started = false
+    }
+    private var activeSeek: SeekRequest?
+    private var queuedSeek: SeekRequest?
+    private var seekWatchdog: (id: UUID, work: DispatchWorkItem)?
     private var pendingFrameSteps = 0
     private var studioSettings = StudioProfileSettings()
     private var studioFilters = AudioFilterSession()
@@ -49,15 +57,6 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         queue.async { self.open(item, start: start) }
     }
 
-    func seekRelative(_ seconds: Double) {
-        guard seconds.isFinite else { return }
-        queue.async {
-            guard self.playbackReady, let handle = self.handle else { return }
-            self.pendingFrameSteps = 0
-            if Self.command(handle, ["seek", String(seconds), "relative+exact"]) >= 0 { self.seekInFlight = true }
-        }
-    }
-
     func stepFrame(backward: Bool) {
         queue.async {
             guard self.playbackReady, self.snapshot.status == .paused,
@@ -68,7 +67,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     }
 
     private func serviceFrameSteps(_ handle: OpaquePointer) {
-        guard !seekInFlight, pendingFrameSteps != 0 else { return }
+        guard !seekInFlight, activeSeek == nil, queuedSeek == nil, pendingFrameSteps != 0 else { return }
         guard playbackReady, snapshot.status == .paused else {
             pendingFrameSteps = 0
             return
@@ -123,13 +122,85 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     }
 
     func seek(to position: TimeInterval) {
-        guard position.isFinite else { return }
+        seek(to: position, requestID: UUID())
+    }
+
+    func seek(to position: TimeInterval, requestID: UUID) {
         queue.async {
-            guard self.playbackReady, let handle = self.handle else { return }
+            guard position.isFinite, self.playbackReady, self.handle != nil else {
+                self.snapshot.settledSeekID = requestID
+                self.publish()
+                return
+            }
             let target = max(0, min(position, self.snapshot.duration ?? position))
             self.pendingFrameSteps = 0
-            if Self.command(handle, ["seek", String(target), "absolute+exact"]) >= 0 { self.seekInFlight = true }
+            // Keep just the newest request waiting behind the current native seek.
+            self.queuedSeek = SeekRequest(id: requestID, target: target)
+            self.drainEvents()
         }
+    }
+
+    private func serviceQueuedSeek(_ handle: OpaquePointer) {
+        guard activeSeek == nil, let request = queuedSeek else { return }
+        queuedSeek = nil
+        // If a discontinuity (such as a frame step) is already in progress, let
+        // mpv finish it before attributing another SEEK/PLAYBACK_RESTART pair.
+        if Self.flag(handle, "seeking") ?? snapshot.seeking {
+            queuedSeek = request
+            armSeekWatchdog(for: request)
+            return
+        }
+        guard playbackReady, Self.flag(handle, "seekable") != false,
+              Self.command(handle, ["seek", String(request.target), "absolute+exact"]) >= 0
+        else {
+            settleSeek(request, handle: handle)
+            return
+        }
+        activeSeek = request
+        seekInFlight = true
+        armSeekWatchdog(for: request)
+    }
+
+    private func armSeekWatchdog(for request: SeekRequest) {
+        guard seekWatchdog?.id != request.id else { return }
+        seekWatchdog?.work.cancel()
+        let watchdog = DispatchWorkItem { [weak self] in
+            guard let self, let handle = self.handle else { return }
+            // Some demuxer failures never emit PLAYBACK_RESTART. This is a
+            // recovery path only; a normal seek settles directly from its events.
+            if self.activeSeek?.id == request.id {
+                self.activeSeek = nil
+                self.seekInFlight = false
+            } else if self.queuedSeek?.id == request.id {
+                self.queuedSeek = nil
+            } else {
+                return
+            }
+            self.settleSeek(request, handle: handle)
+            self.serviceQueuedSeek(handle)
+            self.publish()
+        }
+        seekWatchdog = (request.id, watchdog)
+        queue.asyncAfter(deadline: .now() + .seconds(10), execute: watchdog)
+    }
+
+    private func settleSeek(_ request: SeekRequest, handle: OpaquePointer) {
+        seekWatchdog?.work.cancel()
+        seekWatchdog = nil
+        snapshot.seeking = Self.flag(handle, "seeking") ?? false
+        if !snapshot.seeking {
+            snapshot.position = Self.number(handle, "time-pos") ?? snapshot.position
+        }
+        snapshot.settledSeekID = request.id
+    }
+
+    private func cancelSeeks() {
+        seekWatchdog?.work.cancel()
+        seekWatchdog = nil
+        if let request = queuedSeek ?? activeSeek { snapshot.settledSeekID = request.id }
+        activeSeek = nil
+        queuedSeek = nil
+        seekInFlight = false
     }
 
     func setSpeed(_ speed: Double) {
@@ -474,12 +545,19 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                     playbackReady = true
                     readMediaProperties(handle)
                 }
+            case MPV_EVENT_SEEK:
+                snapshot.seeking = true
+                activeSeek?.started = true
             case MPV_EVENT_PLAYBACK_RESTART:
-                seekInFlight = false
                 if playbackReady {
-                    snapshot.position = Self.number(handle, "time-pos") ?? snapshot.position
                     snapshot.seeking = Self.flag(handle, "seeking") ?? false
-                    serviceFrameSteps(handle)
+                    if !snapshot.seeking, let seek = activeSeek, seek.started {
+                        activeSeek = nil
+                        settleSeek(seek, handle: handle)
+                    } else if !snapshot.seeking, activeSeek == nil {
+                        snapshot.position = Self.number(handle, "time-pos") ?? snapshot.position
+                    }
+                    if activeSeek == nil { seekInFlight = false }
                 }
             case MPV_EVENT_AUDIO_RECONFIG:
                 audioReconfigured(handle)
@@ -494,10 +572,21 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                 }
             case MPV_EVENT_QUEUE_OVERFLOW:
                 readMediaProperties(handle)
+                if let seek = activeSeek {
+                    if Self.flag(handle, "seeking") == false {
+                        activeSeek = nil
+                        seekInFlight = false
+                        settleSeek(seek, handle: handle)
+                    } else {
+                        activeSeek?.started = true
+                    }
+                }
             default:
                 break
             }
         }
+        serviceQueuedSeek(handle)
+        serviceFrameSteps(handle)
         publish()
     }
 
@@ -505,6 +594,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         guard end.playlist_entry_id == requestedID else { return }
         requestedID = nil
         playbackReady = false
+        cancelSeeks()
         snapshot.seeking = false
         switch end.reason {
         case MPV_END_FILE_REASON_EOF:
@@ -549,7 +639,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
                 snapshot.status = Self.flag(handle, property) == true ? .paused : .playing
             case "seeking":
                 snapshot.seeking = Self.flag(handle, property) ?? false
-                if !snapshot.seeking {
+                if !snapshot.seeking && activeSeek == nil {
                     snapshot.position = Self.number(handle, "time-pos") ?? snapshot.position
                 }
             case "track-list":
@@ -568,7 +658,8 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
             guard let self else { return }
             self.positionUpdatePending = false
-            guard self.playbackReady, let handle = self.handle else { return }
+            guard self.playbackReady, self.activeSeek == nil, !self.snapshot.seeking,
+                  let handle = self.handle else { return }
             self.snapshot.position = Self.number(handle, "time-pos") ?? self.snapshot.position
             self.publish()
         }
@@ -576,7 +667,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
     private func readMediaProperties(_ handle: OpaquePointer) {
         guard playbackReady else { return }
-        snapshot.position = Self.number(handle, "time-pos") ?? 0
+        if activeSeek == nil { snapshot.position = Self.number(handle, "time-pos") ?? 0 }
         snapshot.duration = Self.number(handle, "duration")
         snapshot.status = Self.flag(handle, "pause") == true ? .paused : .playing
         snapshot.hasVideo = Self.integer(handle, "vid") != nil
@@ -625,7 +716,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
 
     private func resetMedia() {
         playbackReady = false
-        seekInFlight = false
+        cancelSeeks()
         pendingFrameSteps = 0
         snapshot.position = 0
         snapshot.duration = nil
@@ -654,6 +745,7 @@ final class MPVPlaybackEngine: PlaybackEngine, @unchecked Sendable {
     }
 
     private func tearDown() {
+        cancelSeeks()
         if let listener = defaultOutputListener {
             var address = SystemAudioOutput.defaultAddress
             AudioObjectRemovePropertyListenerBlock(SystemAudioOutput.system, &address, queue, listener)

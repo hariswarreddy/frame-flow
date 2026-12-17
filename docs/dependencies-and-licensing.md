@@ -2,6 +2,10 @@
 
 Frameflow is offered under GPL-3.0-or-later. The v0.1.0 DMG contains 50 ARM64 dylibs from 42 Homebrew packages. The main playback libraries are mpv 0.42.0_1 (the recipe uses the default GPL build) and FFmpeg 9.1_1 (shared, GPL enabled, version 3 enabled and nonfree disabled). mpv’s bottle was built against FFmpeg 9.0.2 headers and loads the packaged FFmpeg 9.1 libraries at runtime. Component terms include GPL, LGPL, Apache, BSD, MIT, and other package-specific terms. [mpv copyright](https://github.com/mpv-player/mpv/blob/master/Copyright) · [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
+## v0.1.1 source review
+
+The unpublished v0.1.1 candidate uses a local corresponding-source review archive under `dist/v0.1.1`. Its manifest ties the captured Frameflow build inputs and bundled dependency inventory to the candidate artifact hashes. The source review remains open for full bottle and header provenance, component copyright notices, and a verified LGPL library replacement path. Keep the binary and cask unpublished until those items are resolved and a matching source offer is ready. [GPL version 3, section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6)
+
 ## v0.1.0 source review
 
 Maintain the local `dist/source-review/Frameflow-v0.1.0-source-review.tar.gz` candidate and its checksum. The archive contains the source of the tagged Frameflow revision, 58 declared upstream archives, patches and recipe resources across 42 packages, the shipped dependency inventory, and the installed notices and exact bundled recipes. Literal source downloads were checked against recipe SHA-256 values. Four Git snapshots were matched to recipe revisions and recorded with their download hashes. The review also includes the FFmpeg build-time input, Vulkan headers, and the historical fast_float source candidate. [Frameflow tag source](https://github.com/hariswarreddy/frame-flow/tree/v0.1.0)

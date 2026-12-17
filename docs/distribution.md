@@ -41,3 +41,15 @@ python3 scripts/update-homebrew-cask.py /path/to/clean-homebrew-tap --open-pr
 ```
 
 The updater requires the source asset and validates the downloaded DMG against the published checksum and any GitHub digest. It checks the stapled notarization ticket, app identity, signature, architecture and exact macOS requirement before editing the cask. Review the matching source archive and notices before merging. Previews, missing assets, changed minimum requirements, and same-version replacements require maintainer review.
+
+## In-app update compatibility
+
+Include a compatibility marker on its own line in the GitHub release body. Use the final app bundle's `LSMinimumSystemVersion` and actual architecture. For the current candidate, use:
+
+```html
+<!-- frameflow-update: minimumMacOS=27.2; architectures=arm64 -->
+```
+
+Upload the matching versioned installer, such as `Frameflow-0.1.1-arm64.dmg`. A universal release uses `-universal.dmg` and lists both architectures, separated by a comma. The checker skips releases without valid metadata and a matching uploaded DMG. Select **This is a pre-release** on GitHub for preview builds.
+
+Frameflow makes an unauthenticated HTTPS request to GitHub. Startup checks respect the release channel, the 24-hour interval, reminders, and skipped versions. Manual checks let users review a previously skipped version. Update actions open the official release page for manual installation. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)

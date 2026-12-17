@@ -325,7 +325,7 @@ private struct PlaybackTimelineBar: View {
     var body: some View {
         let timeline = playback.timeline
         let duration = timeline.duration ?? 0
-        let position = scrubPosition ?? timeline.position
+        let position = scrubPosition ?? playback.displayedPosition
 
         HStack(spacing: 9) {
             Text(MediaTime.label(position))
@@ -365,7 +365,7 @@ private struct PlaybackTimelineBar: View {
                     .onEnded { event in
                         if let time = TimelineMapping.timestamp(x: event.location.x, width: width,
                                                                 duration: duration, inset: inset) {
-                            playback.engine.seek(to: time)
+                            playback.seek(to: time)
                         }
                         scrubPosition = nil
                         finishPointerSeek()
@@ -385,7 +385,7 @@ private struct PlaybackTimelineBar: View {
                 }
                 .accessibilityRepresentation {
                     Slider(value: Binding(get: { min(position, max(duration, 0.01)) },
-                                          set: { playback.engine.seek(to: $0) }),
+                                          set: { playback.seek(to: $0) }),
                            in: 0...max(duration, 0.01)) { Text("Playback Position") }
                         .accessibilityIdentifier("timeline")
                         .accessibilityValue(MediaTime.label(position))

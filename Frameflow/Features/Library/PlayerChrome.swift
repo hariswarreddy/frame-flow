@@ -53,6 +53,10 @@ final class PlayerChrome {
 
     deinit { timeout?.cancel(); feedbackTask?.cancel() }
 
+    var allowsPlaybackFocus: Bool {
+        popover == nil && interactions.isDisjoint(with: [.search, .queueFocus, .windowFocus, .menu, .accessibility])
+    }
+
     var capturesKeys: Bool {
         popover != nil || !interactions.isDisjoint(with: [
             .focus, .windowFocus, .queueFocus, .search, .timeline, .timelineFocus, .panelDrag, .volume, .menu

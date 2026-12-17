@@ -4,6 +4,24 @@ import SwiftUI
 @MainActor
 final class PlayerWindow {
     weak var window: NSWindow?
+    weak var playbackResponder: NSView?
+
+    var isPointerEvent: Bool {
+        guard let event = NSApp.currentEvent, event.window === window else { return false }
+        return [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type)
+    }
+
+    func restorePlaybackFocus(chrome: PlayerChrome) {
+        guard let window, let playbackResponder else { return }
+        Task { @MainActor [weak window, weak playbackResponder] in
+            guard let window, let playbackResponder, playbackResponder.window === window,
+                  window.isKeyWindow, window.attachedSheet == nil, NSApp.modalWindow == nil,
+                  chrome.allowsPlaybackFocus, !NSWorkspace.shared.isVoiceOverEnabled,
+                  !(window.firstResponder is NSTextView), !(window.firstResponder is NSTextField)
+            else { return }
+            window.makeFirstResponder(playbackResponder)
+        }
+    }
     private var transitioning = false
 
     func toggleFullscreen() {
@@ -58,12 +76,15 @@ final class WindowEventView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    override var acceptsFirstResponder: Bool { true }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         disconnect()
         guard let window else { return }
         observedWindow = window
         playerWindow.window = window
+        playerWindow.playbackResponder = self
         playback.setPlaybackWindowOpen(true)
         acceptedMouseMoves = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
@@ -122,6 +143,7 @@ final class WindowEventView: NSView {
         if let observedWindow, playerWindow.window === observedWindow {
             playback.setPlaybackWindowOpen(false)
             playerWindow.window = nil
+            playerWindow.playbackResponder = nil
         }
         observedWindow = nil
         menuDepth = 0

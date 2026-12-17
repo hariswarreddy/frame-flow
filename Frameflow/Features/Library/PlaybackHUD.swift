@@ -70,6 +70,8 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
     @Environment(\.openWindow) private var openWindow
     @FocusState private var focus: Focus?
     @State private var volumePreview: Double?
+    @State private var pointerVolumeEdit = false
+    @State private var pointerPopover = false
 
     private var transport: PlayerTransport { playback.transport }
 
@@ -84,7 +86,7 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
                 .gesture(drag)
                 .accessibilityHidden(true)
 
-            PlaybackTimelineBar(playback: playback, chrome: chrome, preview: preview)
+            PlaybackTimelineBar(playback: playback, chrome: chrome, window: window, preview: preview)
 
             if compact {
                 transportButtons.frame(maxWidth: .infinity)
@@ -106,6 +108,12 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
         }
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border).allowsHitTesting(false) }
         .onChange(of: focus) { _, value in chrome.set(.focus, active: value != nil) }
+        .onChange(of: chrome.popover) { _, value in
+            if value == nil, pointerPopover {
+                pointerPopover = false
+                returnFocusToPlayer()
+            }
+        }
         .onDisappear {
             chrome.set(.focus, active: false)
             chrome.set(.volume, active: false)
@@ -170,7 +178,7 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
 
     private var rightControls: some View {
         HStack(spacing: 4) {
-            Button { chrome.popover = .rate } label: {
+            Button { showPopover(.rate) } label: {
                 Text(rateLabel(transport.speed))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(FrameflowTheme.accent)
@@ -220,6 +228,12 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
         ), in: 0...playback.audioStudio.volumeMaximum, onEditingChanged: { editing in
             volumePreview = editing ? transport.volume : nil
             chrome.set(.volume, active: editing)
+            if editing {
+                pointerVolumeEdit = window.isPointerEvent
+            } else if pointerVolumeEdit || window.isPointerEvent {
+                pointerVolumeEdit = false
+                returnFocusToPlayer()
+            }
         }) { Text("Volume") }
             .labelsHidden()
             .controlSize(.small)
@@ -236,7 +250,7 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
     ) -> some View {
         let tracks = transport.tracks.filter { $0.kind == kind }
         let selected = kind == .audio ? transport.audioTrack : transport.subtitleTrack
-        return icon(title, symbol, focus: focus, id: popover.rawValue) { chrome.popover = popover }
+        return icon(title, symbol, focus: focus, id: popover.rawValue) { showPopover(popover) }
             .disabled(!transport.active || tracks.isEmpty)
             .popover(isPresented: showing(popover), arrowEdge: .bottom) {
                 TrackPopover(title: title, tracks: tracks, selected: selected) { id in
@@ -262,8 +276,10 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
         primary: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button {
+            let pointer = window.isPointerEvent
             chrome.reveal()
             action()
+            if pointer && target != .studio && chrome.popover == nil { returnFocusToPlayer() }
         } label: {
             controlImage(symbol, primary: primary)
         }
@@ -272,6 +288,18 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+
+    private func showPopover(_ popover: PlayerChrome.Popover) {
+        pointerPopover = window.isPointerEvent
+        chrome.popover = popover
+    }
+
+    private func returnFocusToPlayer() {
+        guard chrome.allowsPlaybackFocus else { return }
+        focus = nil
+        chrome.set(.focus, active: false)
+        window.restorePlaybackFocus(chrome: chrome)
     }
 
     private func controlImage(_ symbol: String, primary: Bool = false) -> some View {
@@ -287,9 +315,11 @@ private struct PlaybackHUD<PanelDrag: Gesture>: View {
 private struct PlaybackTimelineBar: View {
     let playback: PlaybackModel
     let chrome: PlayerChrome
+    let window: PlayerWindow
     let preview: TimelinePreview
     @State private var sliderFrame = CGRect.zero
     @State private var scrubPosition: Double?
+    @GestureState private var scrubbing = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -324,6 +354,7 @@ private struct PlaybackTimelineBar: View {
                     }
                 }
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($scrubbing) { _, active, _ in active = true }
                     .onChanged { event in
                         guard let time = TimelineMapping.timestamp(x: event.location.x, width: width,
                                                                    duration: duration, inset: inset) else { return }
@@ -337,7 +368,7 @@ private struct PlaybackTimelineBar: View {
                             playback.engine.seek(to: time)
                         }
                         scrubPosition = nil
-                        chrome.set(.timeline, active: false)
+                        finishPointerSeek()
                     })
                 .onContinuousHover { phase in
                     switch phase {
@@ -373,7 +404,21 @@ private struct PlaybackTimelineBar: View {
                 .foregroundStyle(.secondary)
         }
         .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .onChange(of: scrubbing) { _, active in
+            if !active, scrubPosition != nil {
+                scrubPosition = nil
+                finishPointerSeek()
+            }
+        }
         .onChange(of: focused) { _, value in chrome.set(.timelineFocus, active: value) }
+        .task(id: playback.videoVisible ? playback.item?.id : nil) {
+            preview.prepare(playback.videoVisible ? playback.item : nil, duration: playback.timeline.duration,
+                            playhead: { playback.timeline.position })
+        }
+        .onChange(of: timeline.duration) { _, duration in
+            preview.prepare(playback.videoVisible ? playback.item : nil, duration: duration,
+                            playhead: { playback.timeline.position })
+        }
         .onChange(of: playback.item?.id) {
             scrubPosition = nil
             preview.hide()
@@ -384,10 +429,18 @@ private struct PlaybackTimelineBar: View {
             if !visible { preview.hide() }
         }
         .onDisappear {
-            preview.hide()
+            preview.stopIndex()
             chrome.set(.timeline, active: false)
             chrome.set(.timelineFocus, active: false)
         }
+    }
+
+    private func finishPointerSeek() {
+        chrome.set(.timeline, active: false)
+        guard chrome.allowsPlaybackFocus else { return }
+        focused = false
+        chrome.set(.timelineFocus, active: false)
+        window.restorePlaybackFocus(chrome: chrome)
     }
 }
 

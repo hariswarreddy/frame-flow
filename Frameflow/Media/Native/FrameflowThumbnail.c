@@ -37,11 +37,23 @@ void ffthumbnail_cancel_request(FFThumbnailCancel *cancel)
 
 void ffthumbnail_cancel_free(FFThumbnailCancel *cancel) { free(cancel); }
 
+struct FFThumbnailReader {
+    AVFormatContext *format;
+    AVCodecContext *decode;
+    AVPacket *packet;
+    AVFrame *frame;
+    AVFrame *fallback;
+    FFThumbnailCancel *cancel;
+    int index;
+    double duration;
+    bool used;
+};
+
 static int interrupted(void *opaque)
 {
-    FFThumbnailCancel *cancel = opaque;
-    return ffthumbnail_cancelled(cancel)
-        || av_gettime_relative() >= cancel->deadline;
+    FFThumbnailReader *reader = opaque;
+    FFThumbnailCancel *cancel = reader->cancel;
+    return cancel && (ffthumbnail_cancelled(cancel) || av_gettime_relative() >= cancel->deadline);
 }
 
 static int convert_frame(AVFrame *frame, AVStream *stream, int max_width, int max_height,
@@ -119,86 +131,113 @@ static int convert_frame(AVFrame *frame, AVStream *stream, int max_width, int ma
     return 0;
 }
 
-int ffthumbnail_read(const char *path, double seconds, int max_width, int max_height,
-                     FFThumbnailCancel *cancel, FFThumbnail *output)
+void ffthumbnail_reader_free(FFThumbnailReader *reader)
 {
-    *output = (FFThumbnail){0};
-    cancel->deadline = av_gettime_relative() + 2500000;
-    AVFormatContext *format = avformat_alloc_context();
-    AVCodecContext *decode = NULL;
-    AVPacket *packet = NULL;
-    AVFrame *frame = NULL;
-    AVFrame *fallback = NULL;
+    if (!reader) return;
+    av_frame_free(&reader->fallback);
+    av_frame_free(&reader->frame);
+    av_packet_free(&reader->packet);
+    avcodec_free_context(&reader->decode);
+    avformat_close_input(&reader->format);
+    free(reader);
+}
+
+FFThumbnailReader *ffthumbnail_reader_open(const char *path, int max_width, FFThumbnailCancel *cancel,
+                                          int timeout_ms, double *duration)
+{
+    FFThumbnailReader *reader = calloc(1, sizeof(*reader));
+    if (!reader) return NULL;
+    reader->format = avformat_alloc_context();
+    if (!reader->format) goto fail;
+
+    cancel->deadline = av_gettime_relative() + (int64_t)timeout_ms * 1000;
+    reader->cancel = cancel;
+    reader->format->interrupt_callback = (AVIOInterruptCB){ interrupted, reader };
     AVDictionary *options = NULL;
-    int result = AVERROR(ENOMEM);
-    if (!format) return result;
-    format->interrupt_callback = (AVIOInterruptCB){ interrupted, cancel };
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     av_dict_set(&options, "probesize", "1048576", 0);
     av_dict_set(&options, "analyzeduration", "1000000", 0);
+    int status = avformat_open_input(&reader->format, path, NULL, &options);
+    av_dict_free(&options);
+    if (status < 0 || avformat_find_stream_info(reader->format, NULL) < 0)
+        goto fail;
+    if (reader->format->duration > 0)
+        reader->duration = *duration = (double)reader->format->duration / AV_TIME_BASE;
 
-    result = avformat_open_input(&format, path, NULL, &options);
-    if (result < 0 || (result = avformat_find_stream_info(format, NULL)) < 0)
-        goto done;
-    if (format->duration > 0)
-        output->duration = (double)format->duration / AV_TIME_BASE;
-
-    int index = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
-    if (!max_width || index < 0 || (format->streams[index]->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
-        result = 0;
-        goto done;
+    reader->index = av_find_best_stream(reader->format, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    if (!max_width || reader->index < 0 ||
+        (reader->format->streams[reader->index]->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+        reader->cancel = NULL;
+        return reader;
     }
 
-    AVStream *stream = format->streams[index];
+    AVStream *stream = reader->format->streams[reader->index];
     const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
-    if (!codec) {
-        result = AVERROR_DECODER_NOT_FOUND;
-        goto done;
-    }
-    decode = avcodec_alloc_context3(codec);
-    packet = av_packet_alloc();
-    frame = av_frame_alloc();
-    fallback = av_frame_alloc();
-    if (!decode || !packet || !frame || !fallback) {
-        result = AVERROR(ENOMEM);
-        goto done;
-    }
-    if ((result = avcodec_parameters_to_context(decode, stream->codecpar)) < 0)
-        goto done;
+    if (!codec) goto fail;
+    AVCodecContext *decode = reader->decode = avcodec_alloc_context3(codec);
+    reader->packet = av_packet_alloc();
+    reader->frame = av_frame_alloc();
+    reader->fallback = av_frame_alloc();
+    if (!decode || !reader->packet || !reader->frame || !reader->fallback ||
+        avcodec_parameters_to_context(decode, stream->codecpar) < 0)
+        goto fail;
     decode->thread_count = 1;
     decode->max_pixels = 64000000;
-    if (codec->max_lowres && decode->width >= max_width * 4 && decode->height >= max_height * 4)
+    if (codec->max_lowres && decode->width >= max_width * 4 && decode->height >= max_width * 4)
         decode->lowres = 1;
-    if ((result = avcodec_open2(decode, codec, NULL)) < 0)
-        goto done;
+    if (avcodec_open2(decode, codec, NULL) < 0 || interrupted(reader))
+        goto fail;
+    reader->cancel = NULL;
+    return reader;
 
-    if (output->duration > 0)
-        seconds = fmin(seconds, fmax(0, output->duration - 0.04));
+fail:
+    ffthumbnail_reader_free(reader);
+    return NULL;
+}
+
+int ffthumbnail_reader_read(FFThumbnailReader *reader, double seconds, int max_width, int max_height,
+                            FFThumbnailCancel *cancel, int timeout_ms, FFThumbnail *output)
+{
+    *output = (FFThumbnail){ .duration = reader->duration };
+    if (!reader->decode) return 0;
+    reader->cancel = cancel;
+    cancel->deadline = av_gettime_relative() + (int64_t)timeout_ms * 1000;
+    AVFormatContext *format = reader->format;
+    AVCodecContext *decode = reader->decode;
+    AVPacket *packet = reader->packet;
+    AVFrame *frame = reader->frame;
+    AVFrame *fallback = reader->fallback;
+    AVStream *stream = format->streams[reader->index];
+
+    if (reader->duration > 0)
+        seconds = fmin(seconds, fmax(0, reader->duration - 0.04));
     int64_t start = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
     int64_t target = start + av_rescale_q((int64_t)(seconds * AV_TIME_BASE), AV_TIME_BASE_Q, stream->time_base);
-    if (seconds > 0 && av_seek_frame(format, index, target, AVSEEK_FLAG_BACKWARD) < 0) {
-        result = AVERROR(ENOSYS);
-        goto done;
+    int result = AVERROR_INVALIDDATA;
+    if (seconds > 0 || reader->used) {
+        reader->used = true;
+        if (av_seek_frame(format, reader->index, target, AVSEEK_FLAG_BACKWARD) < 0)
+            goto done;
+        avcodec_flush_buffers(decode);
     }
+    reader->used = true;
 
-    result = AVERROR_INVALIDDATA;
-    for (int read = 0; read < 6000 && !interrupted(cancel); read++) {
+    for (int read = 0; read < 6000 && !interrupted(reader); read++) {
         int input = av_read_frame(format, packet);
         if (input < 0) {
             avcodec_send_packet(decode, NULL);
-        } else if (packet->stream_index == index) {
+        } else if (packet->stream_index == reader->index) {
             avcodec_send_packet(decode, packet);
         }
         av_packet_unref(packet);
 
-        while (!interrupted(cancel) && avcodec_receive_frame(decode, frame) == 0) {
+        while (!interrupted(reader) && avcodec_receive_frame(decode, frame) == 0) {
             int64_t timestamp = frame->best_effort_timestamp;
             if (timestamp == AV_NOPTS_VALUE || timestamp >= target) {
                 AVFrame *closest = frame;
                 if (timestamp != AV_NOPTS_VALUE && fallback->data[0] &&
-                    target - fallback->best_effort_timestamp <= timestamp - target) {
+                    target - fallback->best_effort_timestamp <= timestamp - target)
                     closest = fallback;
-                }
                 result = convert_frame(closest, stream, max_width, max_height, output);
                 goto done;
             }
@@ -208,17 +247,29 @@ int ffthumbnail_read(const char *path, double seconds, int max_width, int max_he
         if (input < 0) break;
     }
 
-    if (!interrupted(cancel) && fallback->data[0])
+    if (!interrupted(reader) && fallback->data[0])
         result = convert_frame(fallback, stream, max_width, max_height, output);
 
 done:
-    if (interrupted(cancel)) result = AVERROR_EXIT;
-    av_dict_free(&options);
-    av_frame_free(&fallback);
-    av_frame_free(&frame);
-    av_packet_free(&packet);
-    avcodec_free_context(&decode);
-    avformat_close_input(&format);
+    if (interrupted(reader)) result = AVERROR_EXIT;
+    av_frame_unref(frame);
+    av_frame_unref(fallback);
+    reader->cancel = NULL;
+    return result;
+}
+
+int ffthumbnail_read(const char *path, double seconds, int max_width, int max_height,
+                     FFThumbnailCancel *cancel, FFThumbnail *output)
+{
+    *output = (FFThumbnail){0};
+    int64_t deadline = av_gettime_relative() + 2500000;
+    FFThumbnailReader *reader = ffthumbnail_reader_open(path, max_width, cancel, 2500, &output->duration);
+    if (!reader) return AVERROR_INVALIDDATA;
+    int remaining_ms = (int)((deadline - av_gettime_relative()) / 1000);
+    int result = remaining_ms > 0
+        ? ffthumbnail_reader_read(reader, seconds, max_width, max_height, cancel, remaining_ms, output)
+        : AVERROR_EXIT;
+    ffthumbnail_reader_free(reader);
     return result;
 }
 

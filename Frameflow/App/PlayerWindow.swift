@@ -64,6 +64,7 @@ final class WindowEventView: NSView {
         guard let window else { return }
         observedWindow = window
         playerWindow.window = window
+        playback.setPlaybackWindowOpen(true)
         acceptedMouseMoves = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
         lastPointer = window.mouseLocationOutsideOfEventStream
@@ -85,7 +86,11 @@ final class WindowEventView: NSView {
         }
         listen(NSWindow.didEnterFullScreenNotification, on: window) { $0.didChangeFullscreen(true) }
         listen(NSWindow.didExitFullScreenNotification, on: window) { $0.didChangeFullscreen(false) }
+        listen(NSWindow.willCloseNotification, on: window) {
+            $0.playback.setPlaybackWindowOpen(false)
+        }
         listen(NSWindow.didBecomeKeyNotification, on: window) {
+            $0.playback.setPlaybackWindowOpen(true)
             $0.lastPointer = $0.observedWindow?.mouseLocationOutsideOfEventStream
         }
         listen(NSWindow.didResignKeyNotification, on: window) {
@@ -114,7 +119,10 @@ final class WindowEventView: NSView {
         for token in notifications { NotificationCenter.default.removeObserver(token) }
         notifications.removeAll()
         observedWindow?.acceptsMouseMovedEvents = acceptedMouseMoves
-        if playerWindow.window === observedWindow { playerWindow.window = nil }
+        if let observedWindow, playerWindow.window === observedWindow {
+            playback.setPlaybackWindowOpen(false)
+            playerWindow.window = nil
+        }
         observedWindow = nil
         menuDepth = 0
         chrome.set(.menu, active: false)

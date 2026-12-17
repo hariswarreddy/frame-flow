@@ -20,6 +20,13 @@ final class AppSettings {
     var controlTimeout: ControlTimeout { didSet { defaults.set(controlTimeout.rawValue, forKey: "playback.controlTimeout") } }
     var hideCursor: Bool { didSet { defaults.set(hideCursor, forKey: "playback.hideCursor") } }
     var resumePlayback: Bool { didSet { defaults.set(resumePlayback, forKey: "playback.resume") } }
+    static let defaultControlPosition = CGPoint(x: 0.5, y: 1)
+    var controlPosition: CGPoint {
+        didSet { defaults.set([Double(controlPosition.x), Double(controlPosition.y)], forKey: "playback.controlPosition") }
+    }
+    var keepDisplayAwake: Bool {
+        didSet { defaults.set(keepDisplayAwake, forKey: "playback.keepDisplayAwake") }
+    }
     var autoplay: Bool { didSet { defaults.set(autoplay, forKey: "playback.autoplay") } }
     let shortcuts: ShortcutPreferences
 
@@ -40,6 +47,13 @@ final class AppSettings {
             .flatMap(ControlTimeout.init(rawValue:)) ?? .five
         hideCursor = defaults.object(forKey: "playback.hideCursor") as? Bool ?? true
         resumePlayback = defaults.object(forKey: "playback.resume") as? Bool ?? true
+        if let position = defaults.array(forKey: "playback.controlPosition") as? [Double],
+           position.count == 2, position.allSatisfy({ (0...1).contains($0) }) {
+            controlPosition = CGPoint(x: position[0], y: position[1])
+        } else {
+            controlPosition = Self.defaultControlPosition
+        }
+        keepDisplayAwake = defaults.object(forKey: "playback.keepDisplayAwake") as? Bool ?? true
         autoplay = defaults.bool(forKey: "playback.autoplay")
     }
 

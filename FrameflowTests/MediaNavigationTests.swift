@@ -75,7 +75,7 @@ final class MediaNavigationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
     }
 
-    func testObsoleteHoverCancelsAndOnlyNewestMediaPublishes() async throws {
+    func testHoverKeepsCachedFrameAndRefinesForNewestPosition() async throws {
         let service = ThumbnailService(root: nil)
         let preview = TimelinePreview(service: service)
         let mp4 = MediaItem(url: try fixture("Video.mp4"), format: .video)
@@ -85,10 +85,9 @@ final class MediaNavigationTests: XCTestCase {
         }
         preview.hover(CGPoint(x: 140, y: 100), item: mkv, timestamp: 1.6, duration: 4)
         try await wait { preview.frame?.time == 1.5 }
-        let result = await service.statistics()
-        XCTAssertEqual(result.extractions, 1)
         preview.hover(CGPoint(x: 160, y: 100), item: mkv, timestamp: 2.1, duration: 4)
-        XCTAssertNil(preview.frame)
+        XCTAssertNotNil(preview.frame)
+        XCTAssertEqual(preview.timestamp, 2.1)
         try await wait { preview.frame?.time == 2 }
         preview.hover(CGPoint(x: 160, y: 100), item: mp4, timestamp: 7, duration: 8)
         preview.hide()

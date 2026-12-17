@@ -74,7 +74,7 @@ static int convert_frame(AVFrame *frame, AVStream *stream, int max_width, int ma
         return AVERROR(ENOMEM);
 
     struct SwsContext *scale = sws_getContext(frame->width, frame->height, frame->format,
-        width, height, AV_PIX_FMT_RGBA, SWS_BILINEAR, NULL, NULL, NULL);
+        width, height, AV_PIX_FMT_RGBA, SWS_BICUBIC, NULL, NULL, NULL);
     if (!scale) {
         av_free(pixels);
         return AVERROR_INVALIDDATA;
@@ -194,7 +194,12 @@ int ffthumbnail_read(const char *path, double seconds, int max_width, int max_he
         while (!interrupted(cancel) && avcodec_receive_frame(decode, frame) == 0) {
             int64_t timestamp = frame->best_effort_timestamp;
             if (timestamp == AV_NOPTS_VALUE || timestamp >= target) {
-                result = convert_frame(frame, stream, max_width, max_height, output);
+                AVFrame *closest = frame;
+                if (timestamp != AV_NOPTS_VALUE && fallback->data[0] &&
+                    target - fallback->best_effort_timestamp <= timestamp - target) {
+                    closest = fallback;
+                }
+                result = convert_frame(closest, stream, max_width, max_height, output);
                 goto done;
             }
             av_frame_unref(fallback);

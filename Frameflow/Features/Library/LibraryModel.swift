@@ -35,7 +35,17 @@ final class LibraryModel {
         didSet { shuffledIDs = shuffle ? queue.map(\.id).shuffled() : [] }
     }
     var repeatMode: Repeat = .off
-    var autoplay = false
+    private let settings: AppSettings?
+    private var sessionAutoplay = false
+    var autoplay: Bool {
+        get { settings?.autoplay ?? sessionAutoplay }
+        set {
+            if let settings { settings.autoplay = newValue }
+            else { sessionAutoplay = newValue }
+        }
+    }
+
+    init(settings: AppSettings? = nil) { self.settings = settings }
     @ObservationIgnored private var intakeTask: Task<Void, Never>?
 
     deinit { intakeTask?.cancel() }

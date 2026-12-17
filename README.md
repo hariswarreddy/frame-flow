@@ -60,7 +60,7 @@ brew uninstall --cask frameflow
 
 ## Keyboard shortcuts
 
-Open the in-app reference with **⌘/**. Playback shortcuts yield to editing, focused controls, sheets, native menus, popovers and VoiceOver.
+Open the in-app reference with **⌘/**. Use **Settings → Shortcuts** to search or customize bindings and **Settings → Playback** to change the default seek interval, speed, volume step and auto-hide behavior. Playback shortcuts yield to editing, focused controls, sheets, native menus, popovers and VoiceOver.
 
 | Shortcut | Action |
 | --- | --- |

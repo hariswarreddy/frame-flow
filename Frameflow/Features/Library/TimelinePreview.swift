@@ -2,13 +2,13 @@ import Observation
 import SwiftUI
 
 enum TimelineMapping {
-    static func timestamp(x: Double, width: Double, duration: Double, inset: Double = 8) -> Double? {
+    static func timestamp(x: Double, width: Double, duration: Double, inset: Double = 7) -> Double? {
         guard x.isFinite, width.isFinite, duration.isFinite, duration > 0, width > inset * 2 else { return nil }
         return duration * min(1, max(0, (x - inset) / (width - inset * 2)))
     }
 
     static func bucket(_ timestamp: Double, duration: Double) -> Double {
-        let step = max(0.5, (duration / 600).rounded(.up) * 0.5)
+        let step = 0.25
         return min(max(0, duration - 0.04), max(0, (timestamp / step).rounded() * step))
     }
 }
@@ -23,6 +23,8 @@ final class TimelinePreview {
 
     private(set) var point: CGPoint?
     private(set) var frame: Frame?
+    private(set) var timestamp = 0.0
+    @ObservationIgnored private var generation = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var requestedItem: URL?
     @ObservationIgnored private var requestedTime: Double?
@@ -33,30 +35,27 @@ final class TimelinePreview {
 
     func hover(_ point: CGPoint, item: MediaItem, timestamp: Double, duration: Double) {
         self.point = point
+        self.timestamp = timestamp
         let time = TimelineMapping.bucket(timestamp, duration: duration)
-        if requestedItem != item.id {
-            frame = nil
-        } else if requestedTime == time {
-            return
-        }
+        guard requestedItem != item.id || requestedTime != time else { return }
+        frame = nil
         requestedItem = item.id
         requestedTime = time
+        generation &+= 1
+        let request = generation
         task?.cancel()
         task = Task { [weak self, service] in
             do {
                 try await Task.sleep(for: .milliseconds(55))
                 let result = try await service.request(item, at: time, priority: .hover)
-                try Task.checkCancellation()
-                if let image = result?.image {
-                    self?.frame = Frame(image: image, time: time)
-                } else {
-                    self?.frame = nil
-                }
+                guard !Task.isCancelled, let self, generation == request else { return }
+                if let image = result?.image { frame = Frame(image: image, time: time) }
             } catch {}
         }
     }
 
     func hide() {
+        generation &+= 1
         point = nil
         frame = nil
         requestedItem = nil
@@ -79,13 +78,11 @@ struct TimelinePreviewLayer: View {
                 let y = min(max(point.y - cardHeight / 2 - 9, cardHeight / 2 + 8),
                             max(cardHeight / 2 + 8, geometry.size.height - cardHeight / 2 - 8))
                 VStack(spacing: 0) {
-                    Image(decorative: frame.image, scale: 1)
+                    Image(decorative: frame.image, scale: 2)
                         .resizable().scaledToFit()
                         .frame(width: width, height: height)
                         .background(.black)
-                    Text(Duration.seconds(frame.time).formatted(
-                        .time(pattern: frame.time >= 3600 ? .hourMinuteSecond : .minuteSecond)
-                    ))
+                    Text(MediaTime.label(preview.timestamp))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(FrameflowTheme.accent)
                     .frame(height: 29)
@@ -94,7 +91,7 @@ struct TimelinePreviewLayer: View {
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(FrameflowTheme.border) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Thumbnail preview at \(Duration.seconds(frame.time).formatted(.time(pattern: .minuteSecond)))")
+                .accessibilityLabel("Thumbnail preview at \(MediaTime.label(preview.timestamp))")
                 .accessibilityIdentifier("timeline-preview")
                 .position(x: x, y: y)
             }

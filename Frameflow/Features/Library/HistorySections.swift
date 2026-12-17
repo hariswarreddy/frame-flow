@@ -2,11 +2,12 @@ import SwiftUI
 
 struct HistorySections: View {
     let history: PlaybackHistory
+    let resumeEnabled: Bool
     let open: (HistoryEntry) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if !history.continuing.isEmpty {
+            if resumeEnabled && !history.continuing.isEmpty {
                 section("Continue Watching", entries: Array(history.continuing.prefix(4)), resume: true)
             }
             section("Recently Played", entries: history.entries, resume: false)
@@ -41,15 +42,14 @@ private struct HistoryRow: View {
                 HStack(spacing: 10) {
                     Image(systemName: entry.format == MediaFormat.audio.rawValue ? "waveform" : "film")
                         .frame(width: 22).foregroundStyle(FrameflowTheme.accent)
-                    Text(entry.name).lineLimit(1).truncationMode(.middle)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name).lineLimit(1).truncationMode(.middle)
+                        Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 6)
                     if resume, let duration = entry.duration, duration > 0 {
                         ProgressView(value: min(entry.position, duration), total: duration)
                             .tint(FrameflowTheme.accent).frame(width: 49).accessibilityHidden(true)
-                        Text(Duration.seconds(entry.position).formatted(.time(pattern: .minuteSecond)))
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    } else {
-                        Text(entry.opened, style: .relative).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(8)
@@ -57,7 +57,7 @@ private struct HistoryRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(resume ? "Continue Watching \(entry.name)" : "Open \(entry.name)")
-            .accessibilityValue(resume ? Duration.seconds(entry.position).formatted(.time(pattern: .minuteSecond)) : "")
+            .accessibilityValue(detail)
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier((resume ? "continue-" : "recent-") + entry.name)
 
@@ -70,5 +70,12 @@ private struct HistoryRow: View {
         }
         .background(hovered ? FrameflowTheme.raised : FrameflowTheme.surface, in: .rect(cornerRadius: 7))
         .onHover { hovered = $0 }
+    }
+
+    private var detail: String {
+        if resume { return entry.playbackDetail }
+        let lastPlayed = "Last played \(entry.opened.formatted(date: .abbreviated, time: .shortened))"
+        guard let duration = entry.duration, duration > 0 else { return lastPlayed }
+        return "Duration \(MediaTime.label(duration)) · \(lastPlayed)"
     }
 }

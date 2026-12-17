@@ -70,6 +70,14 @@ final class FrameflowUITests: XCTestCase {
     }
 
     func testNavigationHoverShortcutsAndHistory() throws {
+        try verifyNavigation(captureScreenshots: true)
+    }
+
+    func testPhase8PlaybackChromeAndTimeline() throws {
+        try verifyNavigation(captureScreenshots: false)
+    }
+
+    private func verifyNavigation(captureScreenshots: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["FRAMEFLOW_UI_TEST_HISTORY"] = UUID().uuidString
@@ -85,6 +93,17 @@ final class FrameflowUITests: XCTestCase {
         video.click()
         let playPause = app.buttons["play-pause"]
         expect(playPause, label: "Pause")
+
+        if !captureScreenshots {
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: playPause)
+            XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 7), .completed)
+            XCTAssertFalse(app.buttons["queue-toggle"].exists)
+            app.typeKey("m", modifierFlags: [])
+            XCTAssertFalse(playPause.exists)
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.32)).hover()
+            expect(playPause, label: "Pause")
+            expect(app.buttons["mute"], label: "Unmute")
+        }
 
         let timeline = app.sliders["timeline"]
         let time = app.staticTexts["playback-current-time"]
@@ -102,18 +121,26 @@ final class FrameflowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(afterHover, beforeHover)
         XCTAssertLessThanOrEqual(afterHover - beforeHover, allowed, "Hover must only allow normal playback advancement.")
         expect(playPause, label: "Pause")
-        capture("04-timeline-preview", window: window)
+        if captureScreenshots { capture("04-timeline-preview", window: window) }
 
         app.buttons["fullscreen"].click()
         expect(app.buttons["fullscreen"], label: "Exit Fullscreen")
         timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).hover()
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         XCTAssertTrue(window.frame.contains(preview.frame))
-        capture("05-fullscreen-preview", window: window)
+        if !captureScreenshots {
+            XCTAssertFalse(app.buttons["queue-toggle"].exists)
+            app.typeKey("b", modifierFlags: .command)
+            XCTAssertTrue(app.textFields["queue-search"].waitForExistence(timeout: 5))
+            app.typeKey("b", modifierFlags: .command)
+            XCTAssertFalse(app.textFields["queue-search"].exists)
+        }
+        if captureScreenshots { capture("05-fullscreen-preview", window: window) }
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.22)).hover()
         app.typeKey(.escape, modifierFlags: [])
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.22)).hover()
         expect(app.buttons["fullscreen"], label: "Enter Fullscreen")
+        if !captureScreenshots { return }
 
         app.typeKey("f", modifierFlags: .command)
         let search = app.textFields["queue-search"]
@@ -124,7 +151,7 @@ final class FrameflowUITests: XCTestCase {
         expect(playPause, label: "Pause")
         search.typeKey("a", modifierFlags: .command)
         search.typeKey(.delete, modifierFlags: [])
-        capture("06-media-queue", window: window)
+        if captureScreenshots { capture("06-media-queue", window: window) }
         app.typeKey("b", modifierFlags: .command)
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.40)).click()
         app.typeKey("k", modifierFlags: [])
@@ -141,7 +168,7 @@ final class FrameflowUITests: XCTestCase {
         app.launch()
         let resume = app.descendants(matching: .any).matching(identifier: "continue-After Dusk.mp4").firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 7), app.debugDescription)
-        capture("07-playback-history", window: app.windows.firstMatch)
+        if captureScreenshots { capture("07-playback-history", window: app.windows.firstMatch) }
         resume.click()
         expect(app.buttons["play-pause"], label: "Pause")
         XCTAssertGreaterThanOrEqual(seconds(app.staticTexts["playback-current-time"].value), 13)

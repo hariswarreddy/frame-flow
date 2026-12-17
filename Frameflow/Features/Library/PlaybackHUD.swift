@@ -34,10 +34,8 @@ struct PlaybackHUD: View {
         .padding(.vertical, 8)
         .background(FrameflowTheme.surface.opacity(0.97), in: .rect(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(FrameflowTheme.border) }
-        .onHover { chrome.set(.hover, active: $0) }
         .onChange(of: focus) { _, value in chrome.set(.focus, active: value != nil) }
         .onDisappear {
-            chrome.set(.hover, active: false)
             chrome.set(.focus, active: false)
             chrome.set(.volume, active: false)
             chrome.popover = nil
@@ -53,7 +51,7 @@ struct PlaybackHUD: View {
             }
             .disabled(previous == nil)
 
-            icon("Back 10 Seconds", "gobackward.10", focus: .rewind, id: "seek-back") { playback.seek(by: -10) }
+            icon("Back \(playback.seekInterval) Seconds", "gobackward", focus: .rewind, id: "seek-back") { playback.seek(by: -Double(playback.seekInterval)) }
                 .disabled(!transport.active)
 
             let play = switch transport.status {
@@ -66,7 +64,7 @@ struct PlaybackHUD: View {
             icon(play.0, play.1, focus: .play, id: "play-pause", primary: true, action: playback.togglePlayback)
                 .disabled(transport.status == .loading || transport.status == .idle)
 
-            icon("Forward 10 Seconds", "goforward.10", focus: .forward, id: "seek-forward") { playback.seek(by: 10) }
+            icon("Forward \(playback.seekInterval) Seconds", "goforward", focus: .forward, id: "seek-forward") { playback.seek(by: Double(playback.seekInterval)) }
                 .disabled(!transport.active)
 
             icon("Next Media", "forward.end.fill", focus: .next, id: "next") {
@@ -202,49 +200,77 @@ private struct PlaybackTimelineBar: View {
         let position = scrubPosition ?? timeline.position
 
         HStack(spacing: 9) {
-            Text(timestamp(position))
+            Text(MediaTime.label(position))
                 .frame(minWidth: 31, alignment: .leading)
                 .accessibilityLabel("Current Playback Time")
-                .accessibilityValue(timestamp(position))
+                .accessibilityValue(MediaTime.label(position))
                 .accessibilityIdentifier("playback-current-time")
-            Slider(value: Binding(
-                get: { min(position, max(duration, 0.01)) },
-                set: { value in
-                    if scrubPosition == nil { playback.engine.seek(to: value) }
-                    else { scrubPosition = value }
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let inset = 7.0
+                let travel = max(0, width - 2 * inset)
+                let filled = travel * min(1, max(0, position / max(duration, 0.01)))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.19)).frame(width: travel, height: 3).offset(x: inset)
+                    Capsule().fill(FrameflowTheme.accent).frame(width: filled, height: 3).offset(x: inset)
+                    Circle().fill(FrameflowTheme.accent).frame(width: 12, height: 12)
+                        .position(x: inset + filled, y: geometry.size.height / 2)
                 }
-            ), in: 0...max(duration, 0.01), onEditingChanged: { editing in
-                if editing {
-                    scrubPosition = timeline.position
-                } else if let scrubPosition {
-                    playback.engine.seek(to: scrubPosition)
-                    self.scrubPosition = nil
-                }
-                chrome.set(.timeline, active: editing)
-            }) { Text("Playback Position") }
-                .labelsHidden()
-                .controlSize(.small)
-                .tint(FrameflowTheme.accent)
-                .disabled(!playback.transport.active || duration <= 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .focusable()
                 .focused($focused)
-                .accessibilityIdentifier("timeline")
-                .accessibilityValue(timestamp(position))
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("timeline-stage")) } action: { sliderFrame = $0 }
+                .onMoveCommand { direction in
+                    if direction == .left || direction == .right {
+                        playback.seek(by: direction == .left ? -1 : 1)
+                    }
+                }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { event in
+                        guard let time = TimelineMapping.timestamp(x: event.location.x, width: width,
+                                                                   duration: duration, inset: inset) else { return }
+                        preview.hide()
+                        scrubPosition = time
+                        chrome.set(.timeline, active: true)
+                    }
+                    .onEnded { event in
+                        if let time = TimelineMapping.timestamp(x: event.location.x, width: width,
+                                                                duration: duration, inset: inset) {
+                            playback.engine.seek(to: time)
+                        }
+                        scrubPosition = nil
+                        chrome.set(.timeline, active: false)
+                    })
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let point):
-                        guard playback.videoVisible, let item = playback.item,
-                              let time = TimelineMapping.timestamp(x: point.x, width: sliderFrame.width, duration: duration)
-                        else { hidePreview(); return }
-                        chrome.set(.timelineHover, active: true)
+                        guard chrome.visible, scrubPosition == nil, playback.videoVisible, let item = playback.item,
+                              let time = TimelineMapping.timestamp(x: point.x, width: width,
+                                                                   duration: duration, inset: inset)
+                        else { preview.hide(); return }
                         preview.hover(CGPoint(x: sliderFrame.minX + point.x, y: sliderFrame.minY),
                                       item: item, timestamp: time, duration: duration)
                     case .ended:
-                        hidePreview()
+                        preview.hide()
                     }
                 }
+                .accessibilityRepresentation {
+                    Slider(value: Binding(get: { min(position, max(duration, 0.01)) },
+                                          set: { playback.engine.seek(to: $0) }),
+                           in: 0...max(duration, 0.01)) { Text("Playback Position") }
+                        .accessibilityIdentifier("timeline")
+                        .accessibilityValue(MediaTime.label(position))
+                }
+            }
+            .frame(height: 18)
+            .environment(\.layoutDirection, .leftToRight)
+            .disabled(!playback.transport.active || duration <= 0)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("timeline-stage")) } action: {
+                sliderFrame = $0
+                preview.hide()
+            }
 
-            Text(timeline.duration.map(timestamp) ?? "–:––")
+            Text(timeline.duration.map(MediaTime.label) ?? "–:––")
                 .frame(minWidth: 31, alignment: .trailing)
                 .foregroundStyle(.secondary)
         }
@@ -252,28 +278,18 @@ private struct PlaybackTimelineBar: View {
         .onChange(of: focused) { _, value in chrome.set(.timelineFocus, active: value) }
         .onChange(of: playback.item?.id) {
             scrubPosition = nil
-            hidePreview()
+            preview.hide()
             chrome.set(.timeline, active: false)
         }
+        .onChange(of: chrome.visible) { _, visible in if !visible { preview.hide() } }
         .onChange(of: playback.videoVisible) { _, visible in
-            if !visible { hidePreview() }
+            if !visible { preview.hide() }
         }
         .onDisappear {
-            hidePreview()
+            preview.hide()
             chrome.set(.timeline, active: false)
             chrome.set(.timelineFocus, active: false)
         }
-    }
-
-    private func hidePreview() {
-        preview.hide()
-        chrome.set(.timelineHover, active: false)
-    }
-
-    private func timestamp(_ seconds: Double) -> String {
-        Duration.seconds(max(0, seconds.rounded(.down))).formatted(
-            .time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond)
-        )
     }
 }
 

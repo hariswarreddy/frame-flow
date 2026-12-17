@@ -3,13 +3,22 @@ import SwiftUI
 @main
 @MainActor
 struct FrameflowApp: App {
-    @State private var library = LibraryModel()
-    @State private var playback = PlaybackModel(history: PlaybackHistory(), audioDefaults: Self.audioDefaults)
-    @State private var settings = AppSettings()
-    @State private var chrome = PlayerChrome()
+    @State private var library: LibraryModel
+    @State private var playback: PlaybackModel
+    @State private var settings: AppSettings
+    @State private var chrome: PlayerChrome
     @State private var playerWindow = PlayerWindow()
     @NSApplicationDelegateAdaptor(MediaOpenDelegate.self) private var mediaOpen
     @Environment(\.openWindow) private var openWindow
+
+    init() {
+        let settings = AppSettings()
+        _settings = State(initialValue: settings)
+        _chrome = State(initialValue: PlayerChrome(delay: settings.controlTimeout.delay, hidesCursor: settings.hideCursor))
+        _library = State(initialValue: LibraryModel(settings: settings))
+        _playback = State(initialValue: PlaybackModel(history: PlaybackHistory(), audioDefaults: Self.audioDefaults,
+                                                       settings: settings))
+    }
 
     var body: some Scene {
         Window("Frameflow", id: "library") {
@@ -59,7 +68,7 @@ struct FrameflowApp: App {
         }
 
         Window("Keyboard Shortcuts", id: "shortcuts") {
-            ShortcutReferenceView().preferredColorScheme(.dark)
+            ShortcutReferenceView(settings: settings, editable: false).preferredColorScheme(.dark)
         }
         .defaultSize(width: 460, height: 560)
 
@@ -82,7 +91,7 @@ struct FrameflowApp: App {
     }
 
     private func menu(_ action: PlayerAction, action perform: @escaping () -> Void) -> some View {
-        let binding = ShortcutCatalog.entries.first { $0.action == action && $0.nativeMenu }
+        let binding = settings.shortcuts.binding(for: action)
         return Button(binding?.title ?? "", action: perform)
             .keyboardShortcut(binding.map { KeyboardShortcut($0.key.equivalent, modifiers: $0.swiftModifiers) })
     }

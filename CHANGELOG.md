@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Refines fullscreen playback and auto-hides playback controls and the pointer after inactivity.
+- Adds customizable keyboard shortcuts, playback defaults, and resume and autoplay preferences.
+- Improves Retina timeline previews and clarifies watched position, duration, and last-played dates.
+
 ## 0.1.0
 
 - Initial native Apple Silicon package with libmpv, FFmpeg and their transitive libraries.

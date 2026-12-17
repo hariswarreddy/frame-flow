@@ -19,12 +19,14 @@ struct PlayerWindowBridge: NSViewRepresentable {
     let chrome: PlayerChrome
     let playback: PlaybackModel
     let library: LibraryModel
+    let settings: AppSettings
+    let hideCursor: Bool
 
     func makeNSView(context: Context) -> WindowEventView {
-        WindowEventView(playerWindow: window, chrome: chrome, playback: playback, library: library)
+        WindowEventView(playerWindow: window, chrome: chrome, playback: playback, library: library, settings: settings)
     }
 
-    func updateNSView(_ view: WindowEventView, context: Context) {}
+    func updateNSView(_ view: WindowEventView, context: Context) { view.updateCursor(hidden: hideCursor) }
 
     static func dismantleNSView(_ view: WindowEventView, coordinator: ()) {
         view.disconnect()
@@ -41,12 +43,15 @@ final class WindowEventView: NSView {
     private let shortcuts: ShortcutManager
     private var menuDepth = 0
     private var acceptedMouseMoves = false
+    private var cursorHidden = false
+    private var tracking: NSTrackingArea?
+    private var lastPointer: CGPoint?
 
-    init(playerWindow: PlayerWindow, chrome: PlayerChrome, playback: PlaybackModel, library: LibraryModel) {
+    init(playerWindow: PlayerWindow, chrome: PlayerChrome, playback: PlaybackModel, library: LibraryModel, settings: AppSettings) {
         self.playerWindow = playerWindow
         self.chrome = chrome
         self.playback = playback
-        shortcuts = ShortcutManager(playback: playback, library: library, chrome: chrome, window: playerWindow)
+        shortcuts = ShortcutManager(playback: playback, library: library, chrome: chrome, window: playerWindow, settings: settings)
         super.init(frame: .zero)
     }
 
@@ -61,23 +66,33 @@ final class WindowEventView: NSView {
         playerWindow.window = window
         acceptedMouseMoves = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
+        lastPointer = window.mouseLocationOutsideOfEventStream
 
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .mouseMoved, .leftMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self] event in
             guard let self else { return event }
             return self.route(event)
         }
 
         listen(NSWindow.willEnterFullScreenNotification, on: window) {
             $0.shortcuts.releaseHold()
+            $0.updateCursor(hidden: false)
             $0.playerWindow.setTransitioning(true)
         }
         listen(NSWindow.willExitFullScreenNotification, on: window) {
             $0.shortcuts.releaseHold()
+            $0.updateCursor(hidden: false)
             $0.playerWindow.setTransitioning(true)
         }
         listen(NSWindow.didEnterFullScreenNotification, on: window) { $0.didChangeFullscreen(true) }
         listen(NSWindow.didExitFullScreenNotification, on: window) { $0.didChangeFullscreen(false) }
-        listen(NSWindow.didResignKeyNotification, on: window) { $0.shortcuts.releaseHold() }
+        listen(NSWindow.didBecomeKeyNotification, on: window) {
+            $0.lastPointer = $0.observedWindow?.mouseLocationOutsideOfEventStream
+        }
+        listen(NSWindow.didResignKeyNotification, on: window) {
+            $0.shortcuts.releaseHold()
+            $0.updateCursor(hidden: false)
+            $0.lastPointer = nil
+        }
         listen(NSMenu.didBeginTrackingNotification, on: nil) {
             $0.menuDepth += 1
             $0.shortcuts.releaseHold()
@@ -92,6 +107,8 @@ final class WindowEventView: NSView {
 
     func disconnect() {
         shortcuts.releaseHold()
+        updateCursor(hidden: false)
+        lastPointer = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         self.monitor = nil
         for token in notifications { NotificationCenter.default.removeObserver(token) }
@@ -101,6 +118,31 @@ final class WindowEventView: NSView {
         observedWindow = nil
         menuDepth = 0
         chrome.set(.menu, active: false)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        updateCursor(hidden: false)
+        lastPointer = nil
+    }
+
+    func updateCursor(hidden: Bool) {
+        let containsPointer = observedWindow.map {
+            bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) && $0.isKeyWindow
+        } ?? false
+        let shouldHide = hidden && containsPointer
+        guard shouldHide != cursorHidden else { return }
+        cursorHidden = shouldHide
+        if shouldHide { NSCursor.hide() }
+        else { NSCursor.unhide() }
     }
 
     private func listen(
@@ -129,8 +171,14 @@ final class WindowEventView: NSView {
         }
 
         guard event.window === window, window.isKeyWindow else { return event }
-        if event.type == .mouseMoved || event.type == .leftMouseDown {
-            chrome.reveal()
+        if event.type != .keyDown {
+            guard event.type != .keyUp else { return event }
+            let point = event.locationInWindow
+            if event.type != .mouseMoved || point != lastPointer {
+                lastPointer = point
+                updateCursor(hidden: false)
+                chrome.reveal()
+            }
             return event
         }
 

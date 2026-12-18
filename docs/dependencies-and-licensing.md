@@ -4,7 +4,9 @@ Frameflow is offered under GPL-3.0-or-later. The v0.1.0 DMG contains 50 ARM64 dy
 
 ## v0.1.1 source review
 
-The unpublished v0.1.1 candidate uses a local corresponding-source review archive under `dist/v0.1.1`. Its manifest ties the captured Frameflow build inputs and bundled dependency inventory to the candidate artifact hashes. The source review remains open for full bottle and header provenance, component copyright notices, and a verified LGPL library replacement path. Keep the binary and cask unpublished until those items are resolved and a matching source offer is ready. [GPL version 3, section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6)
+The v0.1.1 companion source and notices candidate is under `dist/v0.1.1`. The audit ties the 50 shipped dylibs to 42 verified Homebrew bottles and the packaged app to its captured build inputs. A source-modified mpg123 replacement loaded in a locally signed copy and played an MP3. The DMG and app are unchanged.
+
+Keep v0.1.1 unpublished while component-level attribution applicability and the LGPL replacement or relinking path for the existing ad-hoc build are reviewed. [v0.1.1 audit](releases/v0.1.1-licensing.md) · [LGPL replacement instructions](releases/lgpl-replacement.md)
 
 ## v0.1.0 source review
 

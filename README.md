@@ -15,9 +15,9 @@
 
 **Requires Apple Silicon and macOS 27.2 or later.** The DMG includes the playback runtime.
 
-**v0.1.1 is unpublished.** The release candidate is ad-hoc signed and unnotarized. Public distribution is pending corresponding-source review, signing and notarization. [Draft release notes](docs/releases/v0.1.1.md) · [Source status](docs/dependencies-and-licensing.md)
+**v0.1.1 is unpublished.** The build is ad-hoc signed and has not been notarized by Apple. macOS Gatekeeper may block it on first launch. Public distribution is pending licensing review. [Draft release notes](docs/releases/v0.1.1.md) · [Source status](docs/dependencies-and-licensing.md)
 
-The planned asset is [Frameflow-0.1.1-arm64.dmg (unpublished)](https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.1/Frameflow-0.1.1-arm64.dmg). Once a signed, notarized release is available, open the DMG, drag **Frameflow** to **Applications**, then open it from Applications. Open media with **⌘O**, drag files into the player, or use Finder’s **Open With** menu.
+The planned asset is [Frameflow-0.1.1-arm64.dmg (unpublished)](https://github.com/hariswarreddy/frame-flow/releases/download/v0.1.1/Frameflow-0.1.1-arm64.dmg). Once the prerelease is published, open the DMG, drag **Frameflow** to **Applications**, then open it from Applications. Open media with **⌘O**, drag files into the player, or use Finder’s **Open With** menu.
 
 ### Homebrew
 

@@ -7,3 +7,9 @@ The development snapshot uses mpv 0.42.0_1 and FFmpeg 9.1_1 from Homebrew. The m
 The inventory and recipes are provenance records. Public distribution requires a reviewed, matching corresponding-source archive and complete notices. See `docs/dependencies-and-licensing.md` in the source repository for the distribution procedure.
 
 The distribution review prepared matching upstream inputs from the exact bundled recipes and verified the shipped notice files against the binary inventory. The local review archive and outstanding provenance, notice and relinking work are documented in [Dependency licensing and source availability](docs/dependencies-and-licensing.md).
+
+The v0.1.1 companion notices include the exact component inventory, preserved upstream and shipped notices, and any supplemental attributions identified during review. Include the companion notices with published copies of the binary. [v0.1.1 dependency review](docs/releases/v0.1.1-licensing.md)
+
+This software is based in part on the work of the Independent JPEG Group.
+
+This software is based in part on the work of the FreeType Team.
